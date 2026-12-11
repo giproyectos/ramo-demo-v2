@@ -39,6 +39,16 @@ Donde la especificación dejaba un **[Confirmar]**, se tomó el valor estándar 
 Plan de producción, capacidad y programación, configuración, ventana de carga con diferencias, escenarios, resumen para la reunión y exportación a Excel.
 **No incluido:** alternativas (fase 2), confirmación de plantas (fase 2), órdenes provisionales y roles (fase 3).
 
+## Edición de datos y horizonte móvil (auditoría funcional, hallazgos F1 y F3)
+- **Datos de entrada en pantalla** (pestaña nueva «Datos de entrada»): necesidad por producto, día y flujo; inventario en planta; órdenes en curso (agregar, cambiar, quitar) y fecha de corte. Cada cambio entra al **borrador** con su valor anterior, se puede deshacer y se aplica con causa, igual que el resto. La vigencia no los repite semana a semana.
+- **Abrir semana siguiente** (botón en la cabecera): cierra la semana 1 y desplaza el horizonte siete días.
+  - El inventario de arranque es el **saldo proyectado** al cierre de la semana que se cierra. Puede ser negativo: es el pendiente por cubrir, y la siguiente corrida lo recupera. Hay que corregirlo con el inventario real.
+  - Se descartan órdenes, festivos, cambios de secuencia, turnos y ajustes de fechas pasadas.
+  - La necesidad de la nueva última semana se copia de la anterior o se deja vacía, a elección. Lo copiado es un supuesto: se debe reemplazar por la necesidad real.
+  - Guarda la versión anterior (restaurable) y deja el plan de la semana nueva en «Inicial». Funciona también desde «Oficial».
+  - Pide aplicar o descartar el borrador antes de abrir.
+- Siguen sin resolverse: alternativas calculadas, usuarios compartidos, confirmación de plantas y formato real de carga.
+
 ## Comportamientos a tener presentes
 - El saldo usa lo que **cabe**, no lo planificado (ejemplo del martes festivo: rojo desde el jueves).
 - Dentro de una ventana, las órdenes en curso se restan completas aunque entren más tarde que la necesidad del primer día (fórmula de 6.3); por eso puede verse un saldo negativo el día de la corrida si la orden llega después.

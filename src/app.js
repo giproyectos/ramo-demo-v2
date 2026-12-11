@@ -1,4 +1,4 @@
-import { compute, applyOps, repeatOps, describeOp, weekSummary, alerts, stockValue, addDays, wd, scheduleSet, DIAS, DIAS_LARGO, fmt } from './engine.js';
+import { compute, applyOps, repeatOps, describeOp, weekSummary, alerts, stockValue, addDays, wd, scheduleSet, rollWeek, DIAS, DIAS_LARGO, FLUJO_NOMBRE, fmt } from './engine.js';
 import { buildExample, weekPattern } from './data.js';
 import { parseUpload } from './upload.js';
 
@@ -14,7 +14,7 @@ const CAUSAS = ['Empaque', 'Personal', 'Equipo', 'Calidad', 'Limpieza', 'Foco de
 const base0 = buildExample();
 const KEY = 'ramo-demo-v2';
 const clone = (o) => JSON.parse(JSON.stringify(o));
-const SAVED = ['cfg', 'ops', 'redo', 'week', 'tab', 'familia', 'estado', 'sequences', 'seqName', 'scenarios', 'history', 'versions', 'source'];
+const SAVED = ['flujo', 'cfg', 'ops', 'redo', 'week', 'tab', 'familia', 'estado', 'sequences', 'seqName', 'scenarios', 'history', 'versions', 'source'];
 function loadSaved() {
   try {
     const d = JSON.parse(localStorage.getItem(KEY) || 'null');
@@ -23,7 +23,7 @@ function loadSaved() {
 }
 const S = {
   cfg: base0, ops: [], redo: [], week: 0, tab: 'plan', sel: null, selPlan: null, expanded: new Set(),
-  familia: '', estado: 0, sequences: { 'Base (Ramo)': weekPattern(base0) }, seqName: 'Base (Ramo)',
+  familia: '', flujo: 'cedi', estado: 0, sequences: { 'Base (Ramo)': weekPattern(base0) }, seqName: 'Base (Ramo)',
   scenarios: [], history: [], versions: [], source: 'Datos de ejemplo',
   ...(loadSaved() || {}),
 };
@@ -63,12 +63,13 @@ function render() {
   <div class="top">
     <h1>Ramo · Capacidad y programación</h1>
     <span class="meta">Fecha de corte: <b>${dshort(cfg.corte)}</b> · Semana actual: <b>S1 · ${dshort(cfg.startDate)}</b></span>
+    <button data-act="roll" title="Cierra la semana 1 y abre una nueva al final del horizonte">Abrir semana siguiente ›</button>
     <div class="tabs">
-      ${[['plan', 'Plan de producción'], ['cap', 'Capacidad y programación'], ['conf', 'Configuración']].map(([k, l]) => `<button data-tab="${k}" class="${S.tab === k ? 'on' : ''}">${l}</button>`).join('')}
+      ${[['plan', 'Plan de producción'], ['cap', 'Capacidad y programación'], ['datos', 'Datos de entrada'], ['conf', 'Configuración']].map(([k, l]) => `<button data-tab="${k}" class="${S.tab === k ? 'on' : ''}">${l}</button>`).join('')}
       <button class="off" disabled title="Fase 2">Confirmación de plantas</button>
     </div>
   </div>
-  ${S.tab === 'plan' ? planView() : S.tab === 'cap' ? capView(sm) : confView()}
+  ${S.tab === 'plan' ? planView() : S.tab === 'cap' ? capView(sm) : S.tab === 'datos' ? datosView() : confView()}
   ${S.tab !== 'conf' ? draftBar() : ''}`;
   bind();
   save();
@@ -236,6 +237,36 @@ function changesCard() {
   return `<div class="card"><h3>Cambios en borrador</h3>${S.ops.length ? '<ol style="margin:0;padding-left:18px">' + S.ops.map((o) => `<li>${esc(describeOp(o, cfg))}</li>`).join('') + '</ol>' : '<span class="muted small">Ninguno.</span>'}</div>`;
 }
 
+// ---------------- Datos de entrada ----------------
+function datosView() {
+  const w = S.week, a = w * 7, days = Array.from({ length: 7 }, (_, i) => addDays(wStart(), i));
+  const fl = S.flujo;
+  let rows = '', last = '';
+  for (const p of cfg.products) {
+    if (p.familia !== last) { last = p.familia; rows += `<tr class="fam"><td colspan="9">${esc(p.familia)}</td></tr>`; }
+    const tot = days.reduce((s, _, i) => s + res.rows[p.id][a + i].need, 0);
+    rows += `<tr><td>${esc(p.nombre)} <span class="muted small">${esc(p.unidadCom || '')}</span></td>${days.map((d, i) => `<td><input type="number" min="0" step="any" data-need="${p.id}|${d}" value="${res.rows[p.id][a + i].flows[fl]}"></td>`).join('')}<td><b>${N(tot)}</b></td></tr>`;
+  }
+  const ords = cfg.products.flatMap((p) => (cfg.orders[p.id] || []).map((o) => ({ p, o }))).sort((x, y) => x.o.date.localeCompare(y.o.date));
+  const last0 = addDays(cfg.startDate, cfg.nWeeks * 7 - 1);
+  return `<div class="bar"><button data-week="${Math.max(0, w - 1)}">‹</button><b>Semana ${w + 1} · del ${dshort(wStart())}</b><button data-week="${Math.min(cfg.nWeeks - 1, w + 1)}">›</button>
+      <span class="muted small">Los cambios quedan en el borrador y se aplican con causa, como cualquier otro.</span><span class="sp"></span>
+      <label>Fecha de corte <input type="date" data-corte value="${cfg.corte}"></label><button data-act="load">Cargar archivo</button></div>
+    <div class="sec" style="padding-top:0"><h2 style="margin-top:4px">Necesidad por día</h2>
+    <div class="bar" style="padding:0 0 6px"><label>Flujo <select data-flujo>${Object.entries(FLUJO_NOMBRE).map(([k, n]) => `<option value="${k}" ${k === fl ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      <span class="muted small">Se edita un flujo a la vez; el total semanal suma los cuatro. Hard Discount y exportación son bajo pedido.</span></div>
+    <div class="card scroll"><table><thead><tr><th>Producto</th>${days.map((d, i) => `<th style="text-align:center">${DIAS[i]}<br><small class="muted">${dshort(d)}</small></th>`).join('')}<th>Total semana</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <h2>Inventario disponible en planta</h2>
+    <p class="muted small">Producto terminado en planta al corte del ${dshort(cfg.corte)}. No incluye el inventario del CEDI. Un valor negativo es pendiente por cubrir que viene de la semana anterior.</p>
+    <div class="card scroll"><table><thead><tr><th>Producto</th><th>Inventario</th></tr></thead><tbody>${cfg.products.map((p) => `<tr><td>${esc(p.nombre)}</td><td><input type="number" step="any" data-inv="${p.id}" value="${cfg.inventory[p.id] || 0}"></td></tr>`).join('')}</tbody></table></div>
+    <h2>Órdenes en curso</h2>
+    <p class="muted small">Producción lanzada que todavía no entra (el pendiente del corte va aquí, una sola vez). Solo se aceptan fechas del ${dshort(cfg.startDate)} al ${dshort(last0)}.</p>
+    <div class="card scroll"><table><thead><tr><th>Producto</th><th>Fecha</th><th>Cantidad</th><th></th></tr></thead><tbody>
+    ${ords.map(({ p, o }) => `<tr><td>${esc(p.nombre)}</td><td style="text-align:left">${cap(DIAS_LARGO[wd(o.date)])} ${dshort(o.date)}</td><td><input type="number" min="0" step="any" data-ord="${p.id}|${o.date}|${o.qty}" value="${o.qty}"></td><td><button data-orddel="${p.id}|${o.date}|${o.qty}">Quitar</button></td></tr>`).join('') || '<tr><td colspan="4" class="muted">No hay órdenes en curso.</td></tr>'}
+    <tr><td><select id="o-prod">${cfg.products.map((p) => `<option value="${p.id}">${esc(p.nombre)}</option>`).join('')}</select></td><td><input type="date" id="o-date" min="${cfg.startDate}" max="${last0}" value="${wStart()}"></td><td><input type="number" min="0" step="any" id="o-qty" placeholder="cantidad"></td><td><button data-act="ord-add">Agregar</button></td></tr></tbody></table></div></div>
+    <div class="layout" style="grid-template-columns:1fr;padding-top:0"><div class="side">${changesCard()}</div></div>`;
+}
+
 // ---------------- Configuración ----------------
 function confView() {
   const c = S.cfg;
@@ -293,6 +324,7 @@ function bind() {
     }
     if ((el = g('[data-cell]')) && !g('button,select,input')) { const [p, d] = el.dataset.cell.split('|'); S.sel = { prod: p, date: d }; return render(); }
     if ((el = g('[data-restore]'))) return restoreVersion(+el.dataset.restore);
+    if ((el = g('[data-orddel]'))) { const [p, d, q] = el.dataset.orddel.split('|'); return pushOp({ t: 'orderDel', prod: p, date: d, qty: +q }); }
     if ((el = g('[data-act]'))) return act(el.dataset.act);
   };
   root.onchange = (e) => {
@@ -302,6 +334,8 @@ function bind() {
       const name = t.value; S.seqName = name;
       return pushOp({ t: 'sequence', name, pattern: S.sequences[name], week: wStart() });
     }
+    if (t.matches('[data-flujo]')) { S.flujo = t.value; return render(); }
+    if (t.matches('[data-need],[data-inv],[data-ord],[data-corte]')) return editarDato(t);
     if (t.matches('[data-so-metodo]')) { const sp = S.selPlan; const cur = { metodo: t.value, cantidad: 0, periodos: [], diasPeriodo: 21, diasCobertura: 0 }; return pushOp({ t: 'stock', prod: sp.prod, week: wStart(sp.week), val: cur }); }
     if (t.matches('[data-cfg]') || t.matches('[data-netted]')) { if (blocked()) return render(); }
     if (t.matches('[data-cfg]')) {
@@ -356,9 +390,58 @@ function bind() {
 }
 const now = () => new Date().toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short' });
 
+// Edición de datos de entrada: cada cambio entra al borrador con el valor anterior para poder explicarlo y deshacerlo.
+function editarDato(t) {
+  if (blocked()) return render();
+  const v = t.value === '' ? NaN : Number(t.value);
+  if (t.matches('[data-corte]')) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(t.value)) { toast('Elige una fecha válida.'); return render(); }
+    if (t.value === cfg.corte) return;
+    return pushOp({ t: 'corte', val: t.value, antes: cfg.corte });
+  }
+  if (!Number.isFinite(v)) { toast('Escribe un número.'); return render(); }
+  if (t.matches('[data-need]')) {
+    const [prod, date] = t.dataset.need.split('|');
+    if (v < 0) { toast('La necesidad no puede ser negativa.'); return render(); }
+    const antes = res.rows[prod][res.idx[date]].flows[S.flujo];
+    if (v === antes) return;
+    return pushOp({ t: 'need', prod, date, flujo: S.flujo, val: v, antes });
+  }
+  if (t.matches('[data-inv]')) {
+    const prod = t.dataset.inv, antes = cfg.inventory[prod] || 0;
+    if (v === antes) return;
+    return pushOp({ t: 'inventory', prod, val: v, antes });
+  }
+  const [prod, date, q] = t.dataset.ord.split('|');
+  if (v < 0) { toast('La cantidad no puede ser negativa.'); return render(); }
+  if (v === +q) return;
+  return pushOp(v === 0 ? { t: 'orderDel', prod, date, qty: +q } : { t: 'orderSet', prod, date, antes: +q, qty: v });
+}
+
+function modalRoll() {
+  if (S.ops.length) return toast('Aplica o descarta los cambios en borrador antes de abrir la semana siguiente.');
+  const nuevo = addDays(cfg.startDate, 7), ult = addDays(cfg.startDate, cfg.nWeeks * 7 + 6);
+  const proy = cfg.products.map((p) => [p, Math.round(res.rows[p.id][6].saldo)]);
+  openModal(`<h2>Abrir la semana siguiente</h2>
+    <p>La semana 1 se cierra y el horizonte pasa a empezar el <b>${dshort(nuevo)}</b> (llega hasta el ${dshort(ult)}).</p>
+    <ul class="small">
+      <li>El inventario de arranque será el <b>saldo proyectado</b> al cierre de esta semana: ${proy.map(([p, n]) => `${esc(p.nombre)} ${N(n)}`).join(' · ')}. Corrígelo en «Datos de entrada» con el inventario real.</li>
+      <li>Se descartan las órdenes en curso, los festivos, los cambios de secuencia, los turnos y los ajustes de fechas que ya pasaron.</li>
+      <li>La versión actual queda guardada en «Versiones anteriores» y se puede restaurar.</li>
+      <li>El plan de la semana nueva arranca en «Inicial».</li></ul>
+    <label>Necesidad de la nueva última semana (${dshort(addDays(ult, -6))} al ${dshort(ult)})</label>
+    <select id="f-copia"><option value="1">Copiar la de la semana anterior (cámbiala o cárgala después)</option><option value="0">Dejarla vacía (la cargo por archivo o en pantalla)</option></select>`, () => {
+    S.versions.push({ when: now(), cfg: clone(S.cfg), source: `Antes de abrir la semana del ${dshort(nuevo)} (${S.source})` });
+    S.cfg = rollWeek(S.cfg, { copiarUltima: $('#f-copia').value === '1' });
+    S.history.unshift({ when: now(), who: 'Producción', what: `Se abrió la semana del ${dshort(nuevo)}; inventario de arranque = saldo proyectado`, causa: 'Horizonte' });
+    S.week = 0; S.sel = null; S.selPlan = null; S.estado = 0; S.redo = [];
+    toast('Semana abierta. Revisa el inventario en «Datos de entrada».');
+  }, 'Abrir semana');
+}
+
 function act(a) {
   const v = (s) => $(s)?.value;
-  if (['seq-change', 'parada', 'apply', 'load', 'rule-dia', 'rule-mismo', 'mv', 'qty', 'adj-plan', 'so-apply', 'undo', 'redo', 'discard'].includes(a) && blocked()) return;
+  if (['seq-change', 'parada', 'apply', 'load', 'ord-add', 'rule-dia', 'rule-mismo', 'mv', 'qty', 'adj-plan', 'so-apply', 'undo', 'redo', 'discard'].includes(a) && blocked()) return;
   switch (a) {
     case 'undo': S.redo.push(S.ops.pop()); return render();
     case 'redo': if (S.redo.length) S.ops.push(S.redo.pop()); return render();
@@ -388,6 +471,14 @@ function act(a) {
       const val = m === 'fijo' ? { metodo: 'fijo', cantidad: +v('[data-so-cant]') || 0 }
         : { metodo: 'cobertura', periodos: v('[data-so-per]').split(/[,;\s]+/).filter(Boolean).map(Number).filter((x) => !isNaN(x)), diasPeriodo: +v('[data-so-dp]') || 21, diasCobertura: +v('[data-so-dc]') || 0 };
       return pushOp({ t: 'stock', prod: sp.prod, week: wStart(sp.week), val });
+    }
+    case 'roll': return modalRoll();
+    case 'ord-add': {
+      const prod = v('#o-prod'), date = v('#o-date'), qty = Number(v('#o-qty'));
+      const last0 = addDays(cfg.startDate, cfg.nWeeks * 7 - 1);
+      if (!date || date < cfg.startDate || date > last0) return toast(`La fecha debe estar entre ${dshort(cfg.startDate)} y ${dshort(last0)}.`);
+      if (!(qty > 0)) return toast('Escribe una cantidad mayor que cero.');
+      return pushOp({ t: 'orderAdd', prod, date, qty });
     }
     case 'seq-change': return modalSeqChange();
     case 'seq-save': return modalForm('Guardar como secuencia', `<label>Nombre</label><input id="f-name" placeholder="Ej. Maíz invertido">`, () => {

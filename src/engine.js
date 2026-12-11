@@ -276,6 +276,18 @@ export function applyOp(cfg, op) {
     case 'cal': (c.calendar ||= []).push(op.entry); break;
     case 'adjust': (c.adjustments ||= {})[op.prod + '|' + op.date] = { delta: op.delta, motivo: op.motivo }; break;
     case 'stock': { const s = ((c.stock ||= {})[op.prod] ||= {}); (s.weeks ||= {})[op.week] = op.val; break; }
+    case 'need': {
+      const byDate = ((c.need ||= {})[op.prod] ||= {});
+      const f = { cedi: 0, hd: 0, export: 0, innov: 0, ...(byDate[op.date] || {}) };
+      f[op.flujo] = Math.max(0, op.val);
+      if (Object.values(f).every((v) => !v)) delete byDate[op.date]; else byDate[op.date] = f;
+      break;
+    }
+    case 'inventory': (c.inventory ||= {})[op.prod] = op.val; break;
+    case 'orderAdd': ((c.orders ||= {})[op.prod] ||= []).push({ date: op.date, qty: op.qty }); break;
+    case 'orderDel': { const l = (c.orders ||= {})[op.prod] || []; const i = l.findIndex((o) => o.date === op.date && o.qty === op.qty); if (i >= 0) l.splice(i, 1); break; }
+    case 'orderSet': { const l = (c.orders ||= {})[op.prod] || []; const o = l.find((x) => x.date === op.date && x.qty === op.antes); if (o) o.qty = op.qty; break; }
+    case 'corte': c.corte = op.val; break;
     case 'param': // cambio de configuración (ritmo, factor, prioridad)
       if (op.what === 'ritmo') c.lines[op.id].ritmo = op.val;
       else if (op.what === 'factor') c.products.find((p) => p.id === op.id).factor = op.val;
@@ -296,7 +308,7 @@ export function repeatOps(ops, weeks) {
   for (const op of ops) {
     out.push(op);
     // Cantidades, stock y parámetros valen para lo que se eligió; un festivo o una parada es de una fecha concreta: no se repite.
-    if (['adjust', 'stock', 'param', 'cal'].includes(op.t)) continue;
+    if (['adjust', 'stock', 'param', 'cal', 'need', 'inventory', 'orderAdd', 'orderDel', 'orderSet', 'corte'].includes(op.t)) continue;
     for (let k = 1; k < weeks; k++) {
       const o = clone(op), n = 7 * k;
       for (const key of ['from', 'to', 'a', 'b', 'date', 'week']) if (o[key]) o[key] = shift(o[key], n);
@@ -306,6 +318,7 @@ export function repeatOps(ops, weeks) {
   }
   return out;
 }
+export const FLUJO_NOMBRE = { cedi: 'CEDI', hd: 'Hard Discount', export: 'Exportación', innov: 'Innovación' };
 export function describeOp(op, cfg) {
   const pn = (id) => cfg.products.find((p) => p.id === id)?.nombre || id;
   const dn = (d) => `${DIAS_LARGO[wd(d)]} ${d.slice(8)}/${d.slice(5, 7)}`;
@@ -319,7 +332,47 @@ export function describeOp(op, cfg) {
     case 'cal': return `${op.entry.tipo[0].toUpperCase() + op.entry.tipo.slice(1)} el ${dn(op.entry.date)}${op.entry.horas ? ` (${op.entry.horas} h)` : ''}`;
     case 'adjust': return `Ajuste ${op.delta > 0 ? '+' : ''}${op.delta} a ${pn(op.prod)} (${dn(op.date)})`;
     case 'stock': return `Stock objetivo de ${pn(op.prod)}`;
+    case 'need': return `Necesidad de ${pn(op.prod)} (${FLUJO_NOMBRE[op.flujo]}) ${dn(op.date)}: de ${f0(op.antes)} a ${f0(op.val)}`;
+    case 'inventory': return `Inventario de ${pn(op.prod)}: de ${f0(op.antes)} a ${f0(op.val)}`;
+    case 'orderAdd': return `Orden en curso de ${pn(op.prod)}: +${f0(op.qty)} el ${dn(op.date)}`;
+    case 'orderDel': return `Orden en curso de ${pn(op.prod)}: se quita ${f0(op.qty)} del ${dn(op.date)}`;
+    case 'orderSet': return `Orden en curso de ${pn(op.prod)} (${dn(op.date)}): de ${f0(op.antes)} a ${f0(op.qty)}`;
+    case 'corte': return `Fecha de corte: de ${op.antes} a ${op.val}`;
     case 'param': return `Parámetro ${op.what} de ${op.id}`;
   }
   return op.t;
+}
+
+// ---------- Horizonte móvil ----------
+// Abre la semana siguiente: la semana 1 pasa a ser la 2. El inventario de arranque es el saldo proyectado
+// al cierre de la semana que se cierra (puede ser negativo: pendiente por cubrir). Se descartan las órdenes,
+// los festivos, los cambios de secuencia, los turnos y los ajustes de fechas que ya pasaron.
+// copiarUltima: la nueva última semana arranca con la necesidad de la anterior (si no hay datos en esas fechas).
+export function rollWeek(cfg, { copiarUltima = true } = {}) {
+  const res = compute(cfg);
+  const c = clone(cfg);
+  const H = cfg.nWeeks * 7, nuevo = addDays(cfg.startDate, 7);
+  const futuro = (d) => d >= nuevo;
+  for (const p of cfg.products) c.inventory[p.id] = Math.round(res.rows[p.id][6].saldo);
+  c.startDate = nuevo;
+  c.corte = nuevo;
+  for (const p of cfg.products) {
+    const old = c.need[p.id] || {}, next = {};
+    for (const [d, f] of Object.entries(old)) if (futuro(d)) next[d] = f;
+    if (copiarUltima)
+      for (let k = H - 7; k < H; k++) {
+        const from = addDays(cfg.startDate, k), to = addDays(from, 7);
+        if (old[from] && !next[to]) next[to] = { ...old[from] };
+      }
+    c.need[p.id] = next;
+    c.orders[p.id] = (c.orders[p.id] || []).filter((o) => futuro(o.date));
+  }
+  c.calendar = (c.calendar || []).filter((e) => futuro(e.date));
+  c.scheduleEdits = (c.scheduleEdits || [])
+    .map((e) => ({ ...e, remove: (e.remove || []).filter(futuro), add: (e.add || []).filter(futuro) }))
+    .filter((e) => e.remove.length || e.add.length);
+  for (const l of Object.keys(c.turnosByDate || {})) for (const d of Object.keys(c.turnosByDate[l])) if (!futuro(d)) delete c.turnosByDate[l][d];
+  for (const k of Object.keys(c.adjustments || {})) if (!futuro(k.split('|')[1])) delete c.adjustments[k];
+  for (const pid of Object.keys(c.stock || {})) for (const w of Object.keys(c.stock[pid].weeks || {})) if (!futuro(w)) delete c.stock[pid].weeks[w];
+  return c;
 }
