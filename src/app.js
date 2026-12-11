@@ -1,6 +1,8 @@
 import { compute, applyOps, repeatOps, describeOp, weekSummary, alerts, stockValue, addDays, wd, scheduleSet, rollWeek, alternativas, familiasConRojo, ALT_TIPOS, DIAS, DIAS_LARGO, FLUJO_NOMBRE, fmt } from './engine.js';
 import { buildExample, weekPattern } from './data.js';
 import { parseUpload } from './upload.js';
+import { puede, ROLES, COMPARTIDO, OPS_DATOS } from './permisos.js';
+import { hayServidor, llamar, guardarToken, hayToken } from './servidor.js';
 import { crearOficial, siguienteNumero, compararVersiones, etiqueta } from './versiones.js';
 import { planCerrado, listaPlantas, confirmar, alertasConfirmacion, filasPorPlanta, plantaDe, planeadoSemana } from './confirmacion.js';
 
@@ -31,6 +33,7 @@ const S = {
 };
 // Guarda en este navegador para que recargar la página no pierda el trabajo. Lo que no cabe o no se puede guardar solo avisa.
 function save() {
+  if (USO.modo === 'servidor') return programarPush();
   try {
     const d = { v: 1 };
     for (const k of SAVED) d[k] = S[k];
@@ -39,6 +42,16 @@ function save() {
   } catch {
     if (!save.warned) { save.warned = true; toast('No se pudo guardar en este navegador: al recargar se perderán los cambios.'); }
   }
+}
+// Modo local: un solo usuario con todos los permisos, guardado en este navegador.
+// Modo servidor: usuarios con rol, plan compartido y cambios firmados por el servidor.
+const USO = { modo: 'local', usuario: null, rev: 0, ultimo: '', lista: null };
+const puedeCap = (cap) => (USO.modo === 'local' ? cap !== 'usuarios' : !!USO.usuario && puede(USO.usuario.rol, cap));
+const compartido = () => Object.fromEntries(COMPARTIDO.map((k) => [k, S[k]]));
+function sinPermiso(cap) {
+  if (puedeCap(cap)) return false;
+  toast(`Tu rol (${ROLES[USO.usuario.rol]}) no permite esta acción.`);
+  return true;
 }
 const draftCfg = () => applyOps(S.cfg, S.ops);
 let res, cfg;
@@ -50,9 +63,9 @@ const locked = () => S.estado === 3;
 
 function toast(m) { const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => (t.hidden = true), 2600); }
 const LOCK_MSG = 'Semana oficial: solo lectura. Crea una nueva versión para cambiarla.';
-function blocked() { if (!locked()) return false; toast(LOCK_MSG); return true; }
+function blocked(cap = 'plan') { if (sinPermiso(cap)) return true; if (!locked()) return false; toast(LOCK_MSG); return true; }
 function pushOp(op) {
-  if (blocked()) return;
+  if (blocked(OPS_DATOS.includes(op.t) ? 'datos' : 'plan')) return;
   S.ops.push(op); S.redo = []; render();
 }
 
@@ -66,13 +79,14 @@ function render() {
     <h1>Ramo · Capacidad y programación</h1>
     <span class="meta">Fecha de corte: <b>${dshort(cfg.corte)}</b> · Semana actual: <b>S1 · ${dshort(cfg.startDate)}</b></span>
     <button data-act="roll" title="Cierra la semana 1 y abre una nueva al final del horizonte">Abrir semana siguiente ›</button>
+    ${USO.modo === 'servidor' ? `<span class="meta">${esc(USO.usuario.nombre)} · ${ROLES[USO.usuario.rol]}${USO.usuario.planta ? ' · ' + esc(USO.usuario.planta) : ''}${puedeCap('plan') ? '' : puedeCap('datos') ? ' · solo datos de entrada' : puedeCap('confirmar') ? ' · confirma su planta' : ' · solo lectura'} <button data-act="salir">Salir</button></span>` : ''}
     <div class="tabs">
       ${[['plan', 'Plan de producción'], ['cap', 'Capacidad y programación'], ['datos', 'Datos de entrada'], ['plantas', 'Confirmación de plantas'], ['conf', 'Configuración']].map(([k, l]) => `<button data-tab="${k}" class="${S.tab === k ? 'on' : ''}">${l}</button>`).join('')}
 
     </div>
   </div>
   ${S.tab === 'plan' ? planView() : S.tab === 'cap' ? capView(sm) : S.tab === 'datos' ? datosView() : S.tab === 'plantas' ? plantasView() : confView()}
-  ${S.tab !== 'conf' && S.tab !== 'plantas' ? draftBar() : ''}`;
+  ${S.tab !== 'conf' && S.tab !== 'plantas' && (puedeCap('plan') || puedeCap('datos')) ? draftBar() : ''}`;
   bind();
   save();
 }
@@ -229,10 +243,10 @@ function plantasView() {
   const w = S.week, ws = addDays(S.cfg.startDate, w * 7), cerrado = planCerrado(S.estado);
   const head = `<div class="bar"><button data-week="${Math.max(0, w - 1)}">‹</button><b>Semana ${w + 1} · del ${dshort(ws)}</b><button data-week="${Math.min(S.cfg.nWeeks - 1, w + 1)}">›</button>
     <span class="muted small">Plan v${verActual()} · ${ESTADOS[S.estado]}</span><span class="sp"></span>
-    <label>Confirma <input data-confirmante value="${esc(S.confirmante)}" placeholder="Nombre o cargo" style="width:190px"></label>
+    <label>Confirma <input data-confirmante value="${esc(S.confirmante)}" placeholder="Nombre o cargo" style="width:190px" ${USO.usuario?.rol === 'planta' ? 'disabled' : ''}></label>
     <button data-act="export-plantas" ${cerrado ? '' : 'disabled title="El plan debe estar Ajustado u Oficial"'}>Exportar por planta</button></div>`;
   if (!cerrado) return head + `<div class="empty-state"><b>La confirmación se abre cuando el plan esté cerrado.</b><br>Hoy está en «${ESTADOS[S.estado]}». Pasa el plan a «Ajustado» u «Oficial» en Plan de producción. Tampoco se puede exportar por planta antes de eso.</div>`;
-  const resC = compute(S.cfg), plantas = listaPlantas(S.cfg, resC, w, S.confirmaciones);
+  const resC = compute(S.cfg), plantas = listaPlantas(S.cfg, resC, w, S.confirmaciones).filter((x) => USO.usuario?.rol !== 'planta' || x.planta === USO.usuario.planta);
   const n = (x) => N(x);
   return head + `<div class="sec" style="padding-top:0"><p class="muted small">Lo planeado es el plan final de la semana (lo que cabe). Cada confirmación guarda quién, cuándo y por qué. Una confirmación menor aparece como alerta en Capacidad y programación para una segunda ronda; si el plan cambia después, queda «por reconfirmar».</p>
     ${plantas.map(({ planta, items }) => `<h2>${esc(planta)} <button data-confplanta="${esc(planta)}" class="small">Confirmar todo al 100 %</button></h2>
@@ -245,9 +259,10 @@ function plantasView() {
 function registrarConf(prod, cant, motivo) {
   const resC = compute(S.cfg), w = S.week, ws = addDays(S.cfg.startDate, w * 7);
   const plan = planeadoSemana(resC, w, prod);
+  { const pl = plantaDe(S.cfg.lines[S.cfg.products.find((x) => x.id === prod).linea]); if (USO.usuario?.rol === 'planta' && pl !== USO.usuario.planta) throw new Error(`Solo puedes confirmar los productos de ${USO.usuario.planta}.`); }
   S.confirmaciones = confirmar(S.confirmaciones, { weekStart: ws, prod, plan, cant: cant ?? plan, motivo, por: S.confirmante, cuando: now() });
   const p = S.cfg.products.find((x) => x.id === prod);
-  S.history.unshift({ when: now(), who: S.confirmante, what: `${plantaDe(S.cfg.lines[p.linea])} confirmó ${N(cant ?? plan)} de ${N(plan)} de ${p.nombre} (semana del ${dshort(ws)})`, causa: motivo || 'Confirmación de planta' });
+  S.history.unshift({ when: now(), who: S.confirmante, what: `${plantaDe(S.cfg.lines[p.linea])} confirmó ${N(cant ?? plan)} de ${N(plan)} de ${p.nombre} (semana del ${dshort(ws)}); confirma: ${S.confirmante}`, causa: motivo || 'Confirmación de planta' });
 }
 function exportPlantas() {
   if (!planCerrado(S.estado)) return toast('El plan debe estar Ajustado u Oficial para exportar por planta.');
@@ -380,9 +395,9 @@ function confView() {
   <table><thead><tr><th>Cuándo</th><th>Origen</th><th></th></tr></thead><tbody>${S.versions.map((v, i) => `<tr><td>${esc(v.when)}</td><td style="white-space:normal;text-align:left">${esc(v.source)}</td><td><button data-restore="${i}">Restaurar</button></td></tr>`).reverse().join('') || '<tr><td colspan="3" class="muted">Todavía no hay versiones guardadas.</td></tr>'}</tbody></table>
   <h2>Historial</h2>
   <table><thead><tr><th>Cuándo</th><th>Quién</th><th>Qué</th><th>Causa</th></tr></thead><tbody>${S.history.map((h) => `<tr><td>${h.when}</td><td>${h.who}</td><td style="white-space:normal;text-align:left">${esc(h.what)}</td><td>${esc(h.causa)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Todavía no hay cambios aplicados.</td></tr>'}</tbody></table>
-  <h2>Reiniciar demo</h2>
+  ${USO.modo === 'servidor' ? usuariosCard() : `<h2>Reiniciar demo</h2>
   <p class="muted small">Todo se guarda en este navegador. Reiniciar borra el trabajo guardado y vuelve a los datos de ejemplo.</p>
-  <button data-act="reset">Reiniciar demo</button></div>`;
+  <button data-act="reset">Reiniciar demo</button>`}</div>`;
 }
 
 // ---------------- Eventos ----------------
@@ -391,7 +406,7 @@ function bind() {
   root.onclick = (e) => {
     const g = (sel) => e.target.closest(sel);
     let el;
-    if ((el = g('[data-tab]'))) { S.tab = el.dataset.tab; return render(); }
+    if ((el = g('[data-tab]'))) { S.tab = el.dataset.tab; if (S.tab === 'conf' && puedeCap('usuarios')) cargarUsuarios().then(render); return render(); }
     if ((el = g('[data-week]'))) { S.week = +el.dataset.week; S.sel = null; return render(); }
     if ((el = g('[data-gocap]'))) { S.week = +el.dataset.gocap; S.tab = 'cap'; return render(); }
     if ((el = g('[data-exp]'))) { const id = el.dataset.exp; S.expanded.has(id) ? S.expanded.delete(id) : S.expanded.add(id); return render(); }
@@ -409,13 +424,16 @@ function bind() {
     }
     if ((el = g('[data-cell]')) && !g('button,select,input')) { const [p, d] = el.dataset.cell.split('|'); S.sel = { prod: p, date: d }; return render(); }
     if ((el = g('[data-restore]'))) return restoreVersion(+el.dataset.restore);
-    if ((el = g('[data-conf100]'))) { try { registrarConf(el.dataset.conf100); } catch (err) { return toast(err.message); } return render(); }
-    if ((el = g('[data-confotra]'))) return modalConfOtra(el.dataset.confotra);
+    if ((el = g('[data-conf100]'))) { if (sinPermiso('confirmar')) return; try { registrarConf(el.dataset.conf100); } catch (err) { return toast(err.message); } return render(); }
+    if ((el = g('[data-confotra]'))) return sinPermiso('confirmar') ? undefined : modalConfOtra(el.dataset.confotra);
     if ((el = g('[data-confplanta]'))) {
+      if (sinPermiso('confirmar')) return;
       const resC = compute(S.cfg), l = listaPlantas(S.cfg, resC, S.week, S.confirmaciones).find((x) => x.planta === el.dataset.confplanta);
       try { for (const it of l.items.filter((i) => i.estado !== 'confirmada')) registrarConf(it.prod); } catch (err) { return toast(err.message); }
       return render();
     }
+    if ((el = g('[data-usr-toggle]'))) { const [u, a] = el.dataset.usrToggle.split('|'); return patchUsuario(u, { activo: a === '1' }); }
+    if ((el = g('[data-usr-clave]'))) return modalClaveUsuario(el.dataset.usrClave);
     if ((el = g('[data-alt-try]'))) {
       if (blocked()) return;
       const a = S.alt?.data?.lista?.[+el.dataset.altTry]; if (!a) return;
@@ -493,7 +511,7 @@ const now = () => new Date().toLocaleString('es-CO', { dateStyle: 'short', timeS
 
 // Edición de datos de entrada: cada cambio entra al borrador con el valor anterior para poder explicarlo y deshacerlo.
 function editarDato(t) {
-  if (blocked()) return render();
+  if (blocked('datos')) return render();
   const v = t.value === '' ? NaN : Number(t.value);
   if (t.matches('[data-corte]')) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(t.value)) { toast('Elige una fecha válida.'); return render(); }
@@ -548,9 +566,16 @@ function modalRoll() {
   }, 'Abrir semana');
 }
 
+// Qué permiso exige cada acción. Aplicar y deshacer piden solo «datos» si el borrador son solo datos de entrada.
+function capDe(a) {
+  if (a === 'load' || a === 'ord-add') return 'datos';
+  if (['apply', 'undo', 'redo', 'discard'].includes(a)) return S.ops.every((o) => OPS_DATOS.includes(o.t)) ? 'datos' : 'plan';
+  return 'plan';
+}
 function act(a) {
   const v = (s) => $(s)?.value;
-  if (['seq-change', 'parada', 'apply', 'load', 'ord-add', 'rule-dia', 'rule-mismo', 'mv', 'qty', 'adj-plan', 'so-apply', 'undo', 'redo', 'discard'].includes(a) && blocked()) return;
+  if (['seq-change', 'parada', 'apply', 'load', 'ord-add', 'rule-dia', 'rule-mismo', 'mv', 'qty', 'adj-plan', 'so-apply', 'undo', 'redo', 'discard'].includes(a) && blocked(capDe(a))) return;
+  if (['estado', 'nueva-version', 'roll', 'seq-save', 'scen-save'].includes(a) && sinPermiso('plan')) return;
   switch (a) {
     case 'undo': S.redo.push(S.ops.pop()); return render();
     case 'redo': if (S.redo.length) S.ops.push(S.redo.pop()); return render();
@@ -587,6 +612,8 @@ function act(a) {
       const data = alternativas(cfg, S.week, { familia: fam });
       S.altFam = data.familia; S.alt = { key: altKey(data.familia), data }; return render();
     }
+    case 'salir': return llamar('POST', 'api/logout').then(() => { guardarToken(null); location.reload(); });
+    case 'usr-crear': return crearUsuario();
     case 'versiones': return modalVersiones();
     case 'export-plantas': return exportPlantas();
     case 'roll': return modalRoll();
@@ -753,5 +780,104 @@ function modalCarga() {
   };
 }
 
-render();
-window.__S = S; // útil para depurar
+// ---------------- Servidor: usuarios, plan compartido y sincronización ----------------
+function adoptar(est) {
+  for (const k of COMPARTIDO) if (est[k] !== undefined) S[k] = est[k];
+  USO.ultimo = JSON.stringify(compartido());
+}
+let pushT = null;
+function programarPush() {
+  if (!USO.usuario || JSON.stringify(compartido()) === USO.ultimo) return;
+  clearTimeout(pushT); pushT = setTimeout(empujar, 300);
+}
+async function empujar() {
+  const estado = compartido(), antes = JSON.stringify(estado);
+  if (antes === USO.ultimo) return;
+  const r = await llamar('PUT', 'api/estado', { rev: USO.rev, estado });
+  if (r.status === 200) { USO.rev = r.json.rev; adoptar(r.json.estado); if (JSON.stringify(compartido()) !== antes) render(); }
+  else if (r.status === 409) { USO.rev = r.json.rev; adoptar(r.json.estado); toast(`${r.json.por} cambió el plan mientras trabajabas. Se cargó su versión: revisa y repite tu cambio.`); render(); }
+  else if (r.status === 401) pantallaLogin('Tu sesión venció. Entra de nuevo.');
+  else if (r.status === 403) { toast(r.json.error); const g = await llamar('GET', 'api/estado'); if (g.status === 200 && g.json.estado) { USO.rev = g.json.rev; adoptar(g.json.estado); } render(); }
+  else toast(r.json?.error || 'No se pudo guardar en el servidor.');
+}
+async function sondear() {
+  if (!USO.usuario || document.hidden || !$('#modal').hidden) return;
+  const a = document.activeElement; if (a && a.closest?.('#app') && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return;
+  const r = await llamar('GET', 'api/estado');
+  if (r.status === 401) return pantallaLogin('Tu sesión venció. Entra de nuevo.');
+  if (r.status !== 200 || !r.json.estado || r.json.rev <= USO.rev) return;
+  if (JSON.stringify(compartido()) !== USO.ultimo) return; // hay cambios propios sin enviar: el envío resolverá el conflicto
+  USO.rev = r.json.rev; adoptar(r.json.estado); toast(`Plan actualizado por ${r.json.por}`); render();
+}
+async function cargarEstado() {
+  const g = await llamar('GET', 'api/estado');
+  if (g.status !== 200) throw new Error(g.json?.error || 'No se pudo leer el plan.');
+  USO.rev = g.json.rev;
+  if (g.json.estado) adoptar(g.json.estado);
+  else if (puedeCap('plan')) { // primera vez: Producción publica el plan inicial
+    const base = buildExample();
+    adoptar({ cfg: base, estado: 0, sequences: { 'Base (Ramo)': weekPattern(base) }, seqName: 'Base (Ramo)', scenarios: [], history: [], versions: [], source: 'Datos de ejemplo', oficiales: [], confirmaciones: {} });
+    USO.ultimo = ''; await empujar();
+  } else USO.sinPlan = true;
+  if (USO.usuario.rol === 'planta' || !S.confirmante) S.confirmante = USO.usuario.nombre;
+}
+function pantallaLogin(msg = '') {
+  USO.usuario = null; guardarToken(null);
+  $('#app').innerHTML = `<div class="banner">DATOS DE EJEMPLO</div><div class="login"><h1>Ramo · Capacidad y programación</h1>
+    <form id="lg"><label>Usuario</label><input id="lg-u" autocomplete="username" autofocus required><label>Clave</label><input id="lg-c" type="password" autocomplete="current-password" required>
+    <button class="primary" style="margin-top:12px">Entrar</button><div class="err" id="lg-e">${esc(msg)}</div></form></div>`;
+  $('#lg').onsubmit = async (e) => {
+    e.preventDefault();
+    const r = await llamar('POST', 'api/login', { usuario: $('#lg-u').value, clave: $('#lg-c').value });
+    if (r.status !== 200) { $('#lg-e').textContent = r.json?.error || 'No se pudo entrar.'; return; }
+    guardarToken(r.json.token); USO.usuario = r.json.usuario;
+    try { await cargarEstado(); } catch (err) { return pantallaLogin(err.message); }
+    arrancar();
+  };
+}
+async function cargarUsuarios() { const r = await llamar('GET', 'api/usuarios'); if (r.status === 200) USO.lista = r.json.usuarios; }
+function usuariosCard() {
+  if (!puedeCap('usuarios')) return '';
+  const l = USO.lista || [];
+  return `<h2>Usuarios</h2><p class="muted small">Cada persona entra con su usuario y clave. El rol define qué puede cambiar; el servidor lo hace cumplir y firma cada cambio con el nombre real. Todo queda en el registro de auditoría del servidor.</p>
+    <table><thead><tr><th>Usuario</th><th>Nombre</th><th>Rol</th><th>Planta</th><th>Estado</th><th></th></tr></thead><tbody>${l.map((u) => `<tr><td>${esc(u.usuario)}</td><td>${esc(u.nombre)}</td><td>${ROLES[u.rol]}</td><td>${esc(u.planta || '')}</td><td>${u.activo ? 'Activo' : 'Desactivado'}</td>
+      <td><button data-usr-toggle="${u.usuario}|${u.activo ? 0 : 1}">${u.activo ? 'Desactivar' : 'Activar'}</button> <button data-usr-clave="${u.usuario}">Cambiar clave</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">Cargando…</td></tr>'}</tbody></table>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><input id="u-usuario" placeholder="usuario" style="width:120px"><input id="u-nombre" placeholder="Nombre" style="width:150px">
+      <select id="u-rol">${Object.entries(ROLES).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select><input id="u-planta" placeholder="Planta (si es de planta)" style="width:170px"><input id="u-clave" type="password" placeholder="Clave (mín. 8)" style="width:140px" autocomplete="new-password"><button data-act="usr-crear">Crear usuario</button></div>
+    <p class="muted small">Plantas disponibles: ${[...new Set(Object.values(S.cfg.lines).map((l) => l.planta || l.nombre))].map(esc).join(', ')}. Debe escribirse igual.</p>`;
+}
+async function crearUsuario() {
+  const v = (i) => $(i).value.trim();
+  const r = await llamar('POST', 'api/usuarios', { usuario: v('#u-usuario'), nombre: v('#u-nombre'), rol: v('#u-rol'), planta: v('#u-planta'), clave: $('#u-clave').value });
+  if (r.status !== 201) return toast(r.json?.error || 'No se pudo crear.');
+  toast('Usuario creado'); await cargarUsuarios(); render();
+}
+async function patchUsuario(u, cambios) {
+  const r = await llamar('PATCH', 'api/usuarios/' + encodeURIComponent(u), cambios);
+  if (r.status !== 200) return toast(r.json?.error || 'No se pudo cambiar.');
+  await cargarUsuarios(); render();
+}
+function modalClaveUsuario(u) {
+  modalForm(`Cambiar la clave de ${esc(u)}`, `<label>Clave nueva (mín. 8 caracteres)</label><input id="f-clave" type="password" autocomplete="new-password"><p class="small muted">Se cierran las sesiones abiertas de esa persona.</p>`, () => {
+    const c = $('#f-clave').value; if (c.length < 8) return 'La clave debe tener al menos 8 caracteres.';
+    patchUsuario(u, { clave: c });
+  }, 'Cambiar');
+}
+
+function arrancar() {
+  if (USO.sinPlan) { $('#app').innerHTML = '<div class="banner">DATOS DE EJEMPLO</div><div class="empty-state"><b>El plan todavía no se ha publicado.</b><br>Producción debe entrar primero para publicarlo. <button data-act="salir">Salir</button></div>'; $('#app').onclick = (e) => e.target.closest('[data-act="salir"]') && act('salir'); return; }
+  render();
+  window.__S = S; // útil para depurar
+  if (USO.modo === 'servidor') setInterval(sondear, 8000);
+}
+(async function iniciar() {
+  if (await hayServidor()) {
+    USO.modo = 'servidor';
+    if (hayToken()) {
+      const yo = await llamar('GET', 'api/yo');
+      if (yo.status === 200) { USO.usuario = yo.json.usuario; try { await cargarEstado(); } catch { return pantallaLogin('No se pudo leer el plan.'); } return arrancar(); }
+    }
+    return pantallaLogin();
+  }
+  arrancar();
+})();

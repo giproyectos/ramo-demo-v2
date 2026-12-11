@@ -73,6 +73,27 @@ En «Capacidad y programación», el panel **Alternativas** busca cambios cuando
 
 - Siguen sin resolverse: usuarios compartidos (requieren servidor) y el formato real de carga (requiere un archivo real de Ramo).
 
+## Usuarios, roles y servidor (auditoría, hallazgos F11 y F12)
+
+Hay dos modos. **Local** (`npm start`, o el artefacto publicado): un solo usuario, datos en el navegador. **Servidor** (`RAMO_ADMIN_CLAVE=... npm run servidor`): varios usuarios con clave, un único plan compartido.
+
+| Rol | Ver | Datos de entrada | Plan y escenarios | Confirmar plantas | Usuarios |
+|---|---|---|---|---|---|
+| Administrador | sí | sí | sí | sí | sí |
+| Producción | sí | sí | sí | sí | no |
+| Distribución | sí | sí | no | no | no |
+| Planta | sí (solo su planta) | no | no | solo la suya | no |
+| Dirección | sí | no | no | no | no |
+
+- Los permisos se comprueban en el cliente (para no mostrar lo que no se puede hacer) **y en el servidor** (`src/permisos.js`, `validarCambio`), que es el que manda.
+- El servidor firma con el nombre real del usuario: historial, confirmaciones y versiones oficiales. El historial y las versiones oficiales solo crecen (no se pueden reescribir).
+- Conflictos: control de concurrencia por revisión (`rev`). Si dos personas guardan a la vez, la segunda recibe un aviso, se carga la versión de la primera y debe repetir su cambio. Cada 8 s el cliente consulta si hay cambios de otros.
+- El borrador (cambios sin aplicar) es personal; solo el plan aplicado se comparte.
+- Claves con scrypt; sesiones de 8 h en memoria; límite de intentos de acceso; registro de auditoría `auditoria.jsonl`. Datos en `RAMO_DATA` (por defecto `data/`): `usuarios.json`, `estado.json`, `auditoria.jsonl`.
+- Primera ejecución: crea el usuario `admin` (con `RAMO_ADMIN_CLAVE` o una clave aleatoria que se imprime una sola vez).
+
+**Límites conocidos:** un solo proceso; las sesiones se pierden al reiniciar; el estado se guarda como un documento entero (sin fusión fina); el servidor escucha en HTTP, así que en uso real debe ir detrás de un proxy con HTTPS. Falta decidir dónde se aloja.
+
 ## Comportamientos a tener presentes
 - El saldo usa lo que **cabe**, no lo planificado (ejemplo del martes festivo: rojo desde el jueves).
 - Dentro de una ventana, las órdenes en curso se restan completas aunque entren más tarde que la necesidad del primer día (fórmula de 6.3); por eso puede verse un saldo negativo el día de la corrida si la orden llega después.

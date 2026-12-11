@@ -4,6 +4,7 @@ Demo para Producción: plan de producción (cuánto producir), capacidad (cabe o
 
 ```bash
 npm start        # sirve en http://localhost:8080
+npm run servidor  # modo multiusuario (ver DECISIONES.md); admin con RAMO_ADMIN_CLAVE
 npm test         # pruebas del motor de cálculo (Node 20+)
 ```
 
@@ -11,6 +12,7 @@ npm test         # pruebas del motor de cálculo (Node 20+)
 - `src/data.js` — datos de ejemplo.
 - `src/app.js` — pantallas y eventos.
 - `src/versiones.js`, `src/confirmacion.js` — versiones oficiales y confirmación de plantas.
+- `test/permisos.test.js`, `test/servidor.test.js` — roles y servidor (login, permisos, conflictos, auditoría).
 - `test/versiones.test.js` — versiones oficiales, comparación y confirmación.
 - `test/alternativas.test.js` — alternativas calculadas.
 - `test/datos.test.js` — edición de datos de entrada y horizonte móvil.

@@ -6,6 +6,7 @@
   "description": "Demo de capacidad y programación (Ramo)",
   "scripts": {
     "test": "node --test test/*.test.js",
-    "start": "python3 -m http.server 8080"
+    "start": "python3 -m http.server 8080",
+    "servidor": "node server/server.mjs"
   }
 }
