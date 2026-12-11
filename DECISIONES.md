@@ -1,0 +1,45 @@
+# Decisiones tomadas para construir el demo
+
+Se construyó sobre la especificación «Ramo · Demo Capacidad y programación» (7 dic 2026).
+Donde la especificación dejaba un **[Confirmar]**, se tomó el valor estándar de abajo. Todo es configurable o fácil de cambiar en `src/engine.js` y `src/data.js`.
+
+## Decididas por el equipo (11 dic)
+
+| Tema | Decisión |
+| --- | --- |
+| Dónde se restan las órdenes en curso (6.3) | **Versión del 11 nov**: la necesidad del CEDI ya descontó solo el inventario del CEDI y el plan de producción resta las órdenes en curso, una sola vez. Es lo que usa la fórmula, los ejemplos de 6.6 y las pruebas. Si Ramo trabaja como el 13 nov, se marca «La necesidad ya descuenta las órdenes en curso» en Configuración → Reglas y el plan deja de restarlas (y de sumarlas al saldo). |
+| Revisión con Fabio (concepto y secuenciación) | Se omite. La secuencia y el material faltante se resuelven en **Capacidad y programación**, como dice el documento. |
+| Quién calcula el plan de producción | **Esta herramienta** (se mantiene el cálculo del plan en el demo). |
+| Preguntas a Ramo (sección 11) | Se asume el estándar, ver abajo. |
+
+## Valores estándar asumidos (sección 11)
+
+| # | Pregunta | Se asume |
+| --- | --- | --- |
+| 5 | ¿La necesidad ya descuenta órdenes en curso? | No (ver arriba). |
+| 6 | «Única» / «Compartida» | Única: la familia usa su propia línea y cuadrilla. Compartida: varios productos comparten línea y cuadrilla (Bloque, Torta, Ramito). Solo informativo. |
+| 7 | ¿La necesidad ya viene desplazada frente a la venta? | Sí: se usa tal cual llega, sin desplazarla. |
+| 8 | ¿Lo producido un día cubre ese mismo día? | Sí (coincide con los ejemplos de 6.6). |
+| 9 | Reparto unidad / x5 cuando no cabe | Se corre primero la presentación de mayor prioridad (x5) y se recorta la unidad. Es la prioridad editable de cada producto. Lo recortado queda como pendiente y se recupera en la siguiente corrida. |
+| 10 | Tiempos de cambio y aseo | 0 (no se modelan en el demo). |
+| 11 | Quién confirma por planta | Fase 2, no implementado. |
+| 12 | ¿Pendiente del corte = órdenes en curso? | Sí: se carga como orden en curso y no se cuenta dos veces. |
+| 13 | Regla de stock objetivo | Cantidad fija en cero; editable por producto y semana, con la opción de días de cobertura. |
+| 14 | Criterio de sacrificio | Prioridad editable por producto; por defecto el orden de la semana base. |
+| 1–4 | Datos reales | Datos de ejemplo (franja fija en todas las pantallas). |
+
+## Datos de ejemplo
+- Semana base de 5.1 tomada de «Esquemas de Producción».
+- Chocoramo: 29.000 u/h y 3 turnos de 6,33 h efectivas (114 h por semana / 18 turnos). Sábado cubre sábado y domingo.
+- Ritmos inventados: Bloques y tortas 400 u/h (el del ejemplo de 6.6), Maíz 620 kg/h (rango de Maicitos).
+- Necesidades diarias inventadas, con una semana de promoción de Chocoramo (S7) que sale en rojo.
+- Turnos de Bloques y tortas: 1 el primer día de cada producto y 2 el segundo, como en el ejemplo de 6.6.
+
+## Alcance construido (fase 1)
+Plan de producción, capacidad y programación, configuración, ventana de carga con diferencias, escenarios, resumen para la reunión y exportación a Excel.
+**No incluido:** alternativas (fase 2), confirmación de plantas (fase 2), órdenes provisionales y roles (fase 3).
+
+## Comportamientos a tener presentes
+- El saldo usa lo que **cabe**, no lo planificado (ejemplo del martes festivo: rojo desde el jueves).
+- Dentro de una ventana, las órdenes en curso se restan completas aunque entren más tarde que la necesidad del primer día (fórmula de 6.3); por eso puede verse un saldo negativo el día de la corrida si la orden llega después.
+- Los cambios aplicados con vigencia de varios meses repiten movimientos de secuencia, turnos y paradas semana a semana; los ajustes de cantidad solo valen para la semana.
