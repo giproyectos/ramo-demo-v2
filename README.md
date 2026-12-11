@@ -10,6 +10,8 @@ npm test         # pruebas del motor de cálculo (Node 20+)
 - `src/engine.js` — cálculo (sin DOM): ventana de cobertura, neteo, capacidad, saldo, alertas, cambios en borrador.
 - `src/data.js` — datos de ejemplo.
 - `src/app.js` — pantallas y eventos.
+- `src/versiones.js`, `src/confirmacion.js` — versiones oficiales y confirmación de plantas.
+- `test/versiones.test.js` — versiones oficiales, comparación y confirmación.
 - `test/alternativas.test.js` — alternativas calculadas.
 - `test/datos.test.js` — edición de datos de entrada y horizonte móvil.
 - `test/engine.test.js` — los ejemplos de la sección 6.6 de la especificación y varias pruebas de aceptación de la sección 9.

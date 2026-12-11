@@ -56,7 +56,22 @@ En «Capacidad y programación», el panel **Alternativas** busca cambios cuando
 - **Límites que se asumieron [Confirmar con Ramo]:** máximo 24 h por línea y día, y máximo 4 h de extensión por día (`LIMITES` en `src/engine.js`). Las horas extra **requieren aprobación**: al aplicarlas se pide quién las aprueba y queda en el historial.
 - **Qué no hace:** no combina cambios (si un solo cambio no alcanza, lo dice y se pueden sumar dos a mano), no conoce costos ni disponibilidad real de personal, y «cuadrilla» solo tiene efecto cuando dos líneas comparten cuadrilla (en los datos de ejemplo no ocurre).
 
-- Siguen sin resolverse: usuarios compartidos, confirmación de plantas y formato real de carga.
+
+## Plan oficial numerado y confirmación de plantas (auditoría, hallazgos F5 y F7)
+**Versiones oficiales** (`src/versiones.js`)
+- Al pasar el plan de «Ajustado» a «Oficial» se guarda una **copia numerada e inmutable** (v1, v2… por semana) con la nota que escribas. La etiqueta «Plan vN» se ve siempre en Plan de producción.
+- «Crear nueva versión» abre la v siguiente sin tocar la oficial anterior. «Versiones oficiales» lista todas y **compara** dos cualesquiera, o una contra el plan en trabajo: qué cambió en el plan final (por producto y día), qué cambió en la necesidad y qué semanas quedan en rojo antes y después. Si los horizontes difieren (se abrió una semana), solo se comparan las fechas en común.
+- La inmutabilidad es por diseño: ninguna pantalla edita ni borra una versión oficial. Vive en el navegador de cada persona, igual que lo demás (ver F4).
+
+**Confirmación de plantas** (`src/confirmacion.js`, pestaña «Confirmación de plantas»)
+- **Se abre solo con el plan «Ajustado» u «Oficial»** [Confirmar con Ramo qué estado cuenta como cerrado]. Antes de eso la pestaña está bloqueada y no se puede exportar por planta.
+- Por planta y producto: planeado (el plan final de la semana, lo que cabe), confirmado y diferencia. «Confirmar 100 %» o «Otra cantidad» con motivo obligatorio; también «Confirmar todo al 100 %» por planta. Cada confirmación guarda **quién**, cuándo y por qué, y va al historial. «Confirma» es un nombre o cargo escrito a mano [Confirmar con Ramo quién confirma y a qué nivel].
+- Una confirmación **menor** genera una alerta en Capacidad y programación («segunda ronda»). Si el plan cambia después, la confirmación queda **«por reconfirmar»** y también alerta.
+- «Exportar por planta» genera un Excel con una hoja por planta (plan por día, planeado, confirmado, diferencia, estado, quién y motivo).
+- La **planta de cada línea** es un dato inventado (Planta Chocoramo, Planta Bloques, Planta Maíz); se edita en Configuración.
+- No incluido: lo entregado contra lo confirmado (seguimiento posterior).
+
+- Siguen sin resolverse: usuarios compartidos (requieren servidor) y el formato real de carga (requiere un archivo real de Ramo).
 
 ## Comportamientos a tener presentes
 - El saldo usa lo que **cabe**, no lo planificado (ejemplo del martes festivo: rojo desde el jueves).

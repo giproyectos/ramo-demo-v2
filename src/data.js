@@ -17,9 +17,9 @@ export function buildExample() {
     { id: 'natural', nombre: 'Maíz natural', familia: 'Maíz', formato: 'Natural', factor: 1, linea: 'maiz', prioridad: 3, dias: [4, 5], plantilla: 'Única', unidadCom: 'kg' },
   ];
   const lines = {
-    choco: { nombre: 'Chocoramo', unidad: 'u', ritmo: 29000, horasTurno: 6.3333, cuadrilla: 'Cuadrilla Chocoramo', turnos: [3, 3, 3, 3, 3, 3, 0] },
-    bloques: { nombre: 'Bloques y tortas', unidad: 'u', ritmo: 400, horasTurno: 8, cuadrilla: 'Cuadrilla bloques', turnos: [1, 2, 1, 2, 1, 2, 0] },
-    maiz: { nombre: 'Maíz', unidad: 'kg', ritmo: 620, horasTurno: 8, cuadrilla: 'Cuadrilla maíz', turnos: [1, 1, 1, 1, 1, 1, 0] },
+    choco: { nombre: 'Chocoramo', planta: 'Planta Chocoramo', unidad: 'u', ritmo: 29000, horasTurno: 6.3333, cuadrilla: 'Cuadrilla Chocoramo', turnos: [3, 3, 3, 3, 3, 3, 0] },
+    bloques: { nombre: 'Bloques y tortas', planta: 'Planta Bloques', unidad: 'u', ritmo: 400, horasTurno: 8, cuadrilla: 'Cuadrilla bloques', turnos: [1, 2, 1, 2, 1, 2, 0] },
+    maiz: { nombre: 'Maíz', planta: 'Planta Maíz', unidad: 'kg', ritmo: 620, horasTurno: 8, cuadrilla: 'Cuadrilla maíz', turnos: [1, 1, 1, 1, 1, 1, 0] },
   };
   const daily = {
     'choco-u': (w, d) => 260000 * (d === 6 ? 0.15 : 1) * CHOCO_FACTOR[w],

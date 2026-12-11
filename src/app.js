@@ -1,6 +1,8 @@
 import { compute, applyOps, repeatOps, describeOp, weekSummary, alerts, stockValue, addDays, wd, scheduleSet, rollWeek, alternativas, familiasConRojo, ALT_TIPOS, DIAS, DIAS_LARGO, FLUJO_NOMBRE, fmt } from './engine.js';
 import { buildExample, weekPattern } from './data.js';
 import { parseUpload } from './upload.js';
+import { crearOficial, siguienteNumero, compararVersiones, etiqueta } from './versiones.js';
+import { planCerrado, listaPlantas, confirmar, alertasConfirmacion, filasPorPlanta, plantaDe, planeadoSemana } from './confirmacion.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -14,7 +16,7 @@ const CAUSAS = ['Empaque', 'Personal', 'Equipo', 'Calidad', 'Limpieza', 'Foco de
 const base0 = buildExample();
 const KEY = 'ramo-demo-v2';
 const clone = (o) => JSON.parse(JSON.stringify(o));
-const SAVED = ['flujo', 'cfg', 'ops', 'redo', 'week', 'tab', 'familia', 'estado', 'sequences', 'seqName', 'scenarios', 'history', 'versions', 'source'];
+const SAVED = ['oficiales', 'confirmaciones', 'confirmante', 'flujo', 'cfg', 'ops', 'redo', 'week', 'tab', 'familia', 'estado', 'sequences', 'seqName', 'scenarios', 'history', 'versions', 'source'];
 function loadSaved() {
   try {
     const d = JSON.parse(localStorage.getItem(KEY) || 'null');
@@ -23,7 +25,7 @@ function loadSaved() {
 }
 const S = {
   cfg: base0, ops: [], redo: [], week: 0, tab: 'plan', sel: null, selPlan: null, expanded: new Set(),
-  familia: '', flujo: 'cedi', estado: 0, sequences: { 'Base (Ramo)': weekPattern(base0) }, seqName: 'Base (Ramo)',
+  familia: '', flujo: 'cedi', estado: 0, oficiales: [], confirmaciones: {}, confirmante: '', sequences: { 'Base (Ramo)': weekPattern(base0) }, seqName: 'Base (Ramo)',
   scenarios: [], history: [], versions: [], source: 'Datos de ejemplo',
   ...(loadSaved() || {}),
 };
@@ -65,12 +67,12 @@ function render() {
     <span class="meta">Fecha de corte: <b>${dshort(cfg.corte)}</b> · Semana actual: <b>S1 · ${dshort(cfg.startDate)}</b></span>
     <button data-act="roll" title="Cierra la semana 1 y abre una nueva al final del horizonte">Abrir semana siguiente ›</button>
     <div class="tabs">
-      ${[['plan', 'Plan de producción'], ['cap', 'Capacidad y programación'], ['datos', 'Datos de entrada'], ['conf', 'Configuración']].map(([k, l]) => `<button data-tab="${k}" class="${S.tab === k ? 'on' : ''}">${l}</button>`).join('')}
-      <button class="off" disabled title="Fase 2">Confirmación de plantas</button>
+      ${[['plan', 'Plan de producción'], ['cap', 'Capacidad y programación'], ['datos', 'Datos de entrada'], ['plantas', 'Confirmación de plantas'], ['conf', 'Configuración']].map(([k, l]) => `<button data-tab="${k}" class="${S.tab === k ? 'on' : ''}">${l}</button>`).join('')}
+
     </div>
   </div>
-  ${S.tab === 'plan' ? planView() : S.tab === 'cap' ? capView(sm) : S.tab === 'datos' ? datosView() : confView()}
-  ${S.tab !== 'conf' ? draftBar() : ''}`;
+  ${S.tab === 'plan' ? planView() : S.tab === 'cap' ? capView(sm) : S.tab === 'datos' ? datosView() : S.tab === 'plantas' ? plantasView() : confView()}
+  ${S.tab !== 'conf' && S.tab !== 'plantas' ? draftBar() : ''}`;
   bind();
   save();
 }
@@ -126,11 +128,12 @@ function planView() {
   const sel = S.selPlan && planDetail(S.selPlan);
   return `<div class="bar">
       <label>Familia <select data-fam><option value="">todas</option>${families().map((f) => `<option ${S.familia === f ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select></label>
+      <b title="Número de la versión del plan de la semana del ${dshort(cfg.startDate)}">Plan v${verActual()}</b>
       <div class="estado">${ESTADOS.map((e, i) => `<span class="${i === S.estado ? 'on' : ''}">${e}</span>`).join('→')}
         <button data-act="estado" ${S.estado >= 3 ? 'disabled' : ''}>${S.estado >= 3 ? 'Oficial' : 'Pasar a «' + ESTADOS[S.estado + 1] + '»'}</button>
         ${locked() ? '<button data-act="nueva-version">Crear nueva versión</button>' : ''}</div>
       <span class="sp"></span>
-      <button data-act="load">Cargar archivo</button><button data-act="export-plan">Exportar plan</button></div>
+      <button data-act="versiones">Versiones oficiales (${S.oficiales.length})</button><button data-act="load">Cargar archivo</button><button data-act="export-plan">Exportar plan</button></div>
     <div class="layout"><div class="card scroll plan"><table><thead><tr><th>Producto · cantidad a producir</th>${W.map((w) => {
       const s = weekSummary(res, w);
       return `<th class="${w === 0 ? 'cur' : ''}" style="text-align:center">S${w + 1}<br><small class="muted">${dshort(addDays(cfg.startDate, w * 7))}${w === 0 ? ' · actual' : ''}</small><br><button class="link small" data-gocap="${w}">${s.red ? '<span class="chip rojo">✗ no cabe</span>' : '<span class="chip verde">✓ cabe</span>'}</button></th>`;
@@ -203,7 +206,7 @@ function capView(sm) {
     }
     body += `<tr><td class="muted">&nbsp;&nbsp;Carga del día</td>${days.map((d, i) => `<td>${loadChip(res.lineDay[lid][a + i])}</td>`).join('')}<td></td></tr>`;
   }
-  const al = alerts(res, w);
+  const al = alertasSemana();
   const detail = S.sel ? cellDetail(S.sel) : '<p class="muted">Haz clic en una celda para ver cómo se calculó.</p>';
   return `<div class="bar">
       <button data-week="${Math.max(0, w - 1)}">‹</button><b>Semana ${w + 1} · del ${dshort(wStart())}</b><button data-week="${Math.min(cfg.nWeeks - 1, w + 1)}">›</button>
@@ -217,6 +220,68 @@ function capView(sm) {
       <div class="card"><h3>Detalle de la celda</h3>${detail}</div>${changesCard()}
       ${altCard()}</div></div></div>`;
 }
+const alertasSemana = () => alerts(res, S.week).concat(alertasConfirmacion(cfg, res, S.week, S.confirmaciones)).sort((x, y) => x.date.localeCompare(y.date));
+const verActual = () => (S.estado === 3 ? S.oficiales.filter((o) => o.weekStart === cfg.startDate).slice(-1)[0]?.n : null) ?? siguienteNumero(S.oficiales, cfg.startDate);
+
+// ---------------- Confirmación de plantas ----------------
+const ESTADO_CONF = { pendiente: ['sinritmo', 'Pendiente'], confirmada: ['verde', 'Confirmada'], parcial: ['amarillo', 'Parcial'], 'por reconfirmar': ['rojo', 'Por reconfirmar'] };
+function plantasView() {
+  const w = S.week, ws = addDays(S.cfg.startDate, w * 7), cerrado = planCerrado(S.estado);
+  const head = `<div class="bar"><button data-week="${Math.max(0, w - 1)}">‹</button><b>Semana ${w + 1} · del ${dshort(ws)}</b><button data-week="${Math.min(S.cfg.nWeeks - 1, w + 1)}">›</button>
+    <span class="muted small">Plan v${verActual()} · ${ESTADOS[S.estado]}</span><span class="sp"></span>
+    <label>Confirma <input data-confirmante value="${esc(S.confirmante)}" placeholder="Nombre o cargo" style="width:190px"></label>
+    <button data-act="export-plantas" ${cerrado ? '' : 'disabled title="El plan debe estar Ajustado u Oficial"'}>Exportar por planta</button></div>`;
+  if (!cerrado) return head + `<div class="empty-state"><b>La confirmación se abre cuando el plan esté cerrado.</b><br>Hoy está en «${ESTADOS[S.estado]}». Pasa el plan a «Ajustado» u «Oficial» en Plan de producción. Tampoco se puede exportar por planta antes de eso.</div>`;
+  const resC = compute(S.cfg), plantas = listaPlantas(S.cfg, resC, w, S.confirmaciones);
+  const n = (x) => N(x);
+  return head + `<div class="sec" style="padding-top:0"><p class="muted small">Lo planeado es el plan final de la semana (lo que cabe). Cada confirmación guarda quién, cuándo y por qué. Una confirmación menor aparece como alerta en Capacidad y programación para una segunda ronda; si el plan cambia después, queda «por reconfirmar».</p>
+    ${plantas.map(({ planta, items }) => `<h2>${esc(planta)} <button data-confplanta="${esc(planta)}" class="small">Confirmar todo al 100 %</button></h2>
+      <div class="card scroll"><table><thead><tr><th>Producto</th><th>Planeado</th><th>Confirmado</th><th>Diferencia</th><th>Estado</th><th>Confirmó</th><th></th></tr></thead><tbody>
+      ${items.map((it) => { const [cls, lab] = ESTADO_CONF[it.estado]; return `<tr><td>${esc(it.nombre)} <span class="muted small">${esc(it.unidad)}</span></td><td>${n(it.planeado)}</td><td>${it.confirmado == null ? '—' : n(it.confirmado)}</td>
+        <td>${it.diff == null ? '—' : (it.diff > 0 ? '+' : '') + n(it.diff)}</td><td><span class="chip ${cls}">${lab}</span>${it.estado === 'por reconfirmar' ? `<div class="small muted">Se confirmó sobre ${n(it.planConfirmado)}</div>` : ''}</td>
+        <td style="white-space:normal;text-align:left" class="small">${it.por ? esc(it.por) + '<br><span class="muted">' + esc(it.cuando) + '</span>' : ''}${it.motivo ? '<br>«' + esc(it.motivo) + '»' : ''}</td>
+        <td><button data-conf100="${it.prod}">Confirmar 100 %</button> <button data-confotra="${it.prod}">Otra cantidad</button></td></tr>`; }).join('')}</tbody></table></div>`).join('') || '<p class="muted">Esta semana no hay producción planeada.</p>'}</div>`;
+}
+function registrarConf(prod, cant, motivo) {
+  const resC = compute(S.cfg), w = S.week, ws = addDays(S.cfg.startDate, w * 7);
+  const plan = planeadoSemana(resC, w, prod);
+  S.confirmaciones = confirmar(S.confirmaciones, { weekStart: ws, prod, plan, cant: cant ?? plan, motivo, por: S.confirmante, cuando: now() });
+  const p = S.cfg.products.find((x) => x.id === prod);
+  S.history.unshift({ when: now(), who: S.confirmante, what: `${plantaDe(S.cfg.lines[p.linea])} confirmó ${N(cant ?? plan)} de ${N(plan)} de ${p.nombre} (semana del ${dshort(ws)})`, causa: motivo || 'Confirmación de planta' });
+}
+function exportPlantas() {
+  if (!planCerrado(S.estado)) return toast('El plan debe estar Ajustado u Oficial para exportar por planta.');
+  const wb = XLSX.utils.book_new();
+  for (const { planta, filas } of filasPorPlanta(S.cfg, compute(S.cfg), S.week, S.confirmaciones)) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(filas), planta.slice(0, 31));
+  XLSX.writeFile(wb, 'programacion_por_planta.xlsx');
+}
+
+// ---------------- Versiones oficiales ----------------
+function modalOficial() {
+  const n = siguienteNumero(S.oficiales, S.cfg.startDate);
+  modalForm(`Pasar el plan a Oficial (v${n})`, `<p class="small">Se guarda una copia numerada e inmutable del plan de la semana del <b>${dshort(S.cfg.startDate)}</b>. Después solo se puede leer: para cambiarlo se crea una nueva versión (v${n + 1}) y la oficial queda para comparar.</p>
+    <label>Nota (opcional)</label><input id="f-nota" placeholder="Ej. Acordado en la reunión del jueves">`, () => {
+    const o = crearOficial({ cfg: S.cfg, oficiales: S.oficiales, nota: $('#f-nota').value.trim(), cuando: now(), fuente: S.source });
+    S.oficiales.push(o); S.estado = 3;
+    S.history.unshift({ when: now(), who: 'Producción', what: `Plan oficial v${o.n} de la semana del ${dshort(o.weekStart)}${o.nota ? ': ' + o.nota : ''}`, causa: 'Versión oficial' });
+    toast(`Plan oficial v${o.n} guardado`);
+  }, 'Marcar como oficial');
+}
+function modalVersiones() {
+  const lista = [...S.oficiales].reverse();
+  const opts = (sel) => [...lista.map((o) => `<option value="${o.id}">${etiqueta(o)} · ${esc(o.when)}</option>`), '<option value="trabajo">Plan en trabajo (vigente)</option>'].map((x, i, a) => (i === sel ? x.replace('<option', '<option selected') : x)).join('');
+  openModal(`<h2>Versiones oficiales</h2>${lista.length ? `<table><thead><tr><th>Versión</th><th>Cuándo</th><th>Nota</th><th>Semanas en rojo</th></tr></thead><tbody>${lista.map((o) => `<tr><td><b>${etiqueta(o)}</b></td><td>${esc(o.when)}</td><td style="white-space:normal;text-align:left">${esc(o.nota)}</td><td>${o.rojas.length ? o.rojas.map((w) => 'S' + (w + 1)).join(', ') : 'ninguna'}</td></tr>`).join('')}</tbody></table>
+    <h3 style="margin-top:14px">Comparar</h3><div style="display:flex;gap:8px;align-items:center"><select id="v-a">${opts(1)}</select><span>contra</span><select id="v-b">${opts(lista.length)}</select><button id="v-go">Comparar</button></div><div id="v-out"></div>` : '<p class="muted">Todavía no hay versiones oficiales. Se crea una al pasar el plan a «Oficial».</p>'}`, null, undefined, true);
+  const go = $('#v-go'); if (!go) return;
+  const pick = (id) => (id === 'trabajo' ? { cfg: S.cfg } : S.oficiales.find((o) => o.id === id));
+  go.onclick = () => {
+    const A = pick($('#v-a').value), B = pick($('#v-b').value), c = compararVersiones(A, B), fila = (x) => `<tr><td>${esc(x.nombre)}</td><td style="text-align:left">${x.dia} ${dshort(x.date)}</td><td>${N(x.a)}</td><td>${N(x.b)}</td><td>${x.diff > 0 ? '+' : ''}${N(x.diff)}</td></tr>`;
+    const tabla = (t, rows) => rows.length ? `<h3>${t} (${rows.length})</h3><div class="scroll" style="max-height:220px"><table><thead><tr><th>Producto</th><th>Día</th><th>Antes</th><th>Después</th><th>Diferencia</th></tr></thead><tbody>${rows.slice(0, 80).map(fila).join('')}</tbody></table></div>${rows.length > 80 ? `<div class="muted small">…y ${rows.length - 80} más</div>` : ''}` : `<h3>${t}</h3><p class="muted small">Sin diferencias.</p>`;
+    const sem = (r) => (r.length ? r.map((w) => 'S' + (w + 1)).join(', ') : 'ninguna');
+    $('#v-out').innerHTML = `<p class="small" style="margin-top:10px">Semanas en rojo: antes <b>${sem(c.rojasA)}</b> · después <b>${sem(c.rojasB)}</b>.${c.mismoHorizonte ? '' : ` Los horizontes no coinciden: solo se comparan las fechas del ${dshort(c.desde)} al ${dshort(c.hasta)}.`}</p>${tabla('Plan final que cambió', c.plan)}${tabla('Necesidad que cambió', c.need)}`;
+  };
+}
+
 // ---------------- Alternativas ----------------
 const altKey = (fam) => [S.week, fam, JSON.stringify(S.ops), S.history.length, cfg.startDate].join('|');
 function altCard() {
@@ -295,8 +360,8 @@ function confView() {
   <table><thead><tr><th>Producto</th><th>Familia</th><th>Plantilla según Ramo</th><th>Línea</th><th>Factor a unidad productiva</th><th>Prioridad</th></tr></thead><tbody>
   ${c.products.map((p) => `<tr><td>${esc(p.nombre)}</td><td>${esc(p.familia)}</td><td>${p.plantilla} <span class="muted small">(por confirmar)</span></td><td>${esc(c.lines[p.linea].nombre)}</td>
     <td><input type="number" step="any" value="${p.factor}" data-cfg="factor|${p.id}"></td><td><input type="number" value="${p.prioridad}" data-cfg="prioridad|${p.id}"></td></tr>`).join('')}</tbody></table>
-  <table style="margin-top:10px"><thead><tr><th>Línea</th><th>Ritmo (por hora)</th><th>Unidad</th><th>Horas por turno</th><th>Cuadrilla</th><th>Turnos L M X J V S D</th></tr></thead><tbody>
-  ${Object.entries(c.lines).map(([id, l]) => `<tr><td>${esc(l.nombre)}</td><td><input type="number" step="any" value="${l.ritmo ?? ''}" placeholder="sin ritmo" data-cfg="ritmo|${id}"></td><td>${l.unidad}</td><td>${l.horasTurno}</td><td>${esc(l.cuadrilla)}</td><td>${l.turnos.join(' · ')}</td></tr>`).join('')}</tbody></table>
+  <table style="margin-top:10px"><thead><tr><th>Línea</th><th>Ritmo (por hora)</th><th>Unidad</th><th>Horas por turno</th><th>Cuadrilla</th><th>Planta</th><th>Turnos L M X J V S D</th></tr></thead><tbody>
+  ${Object.entries(c.lines).map(([id, l]) => `<tr><td>${esc(l.nombre)}</td><td><input type="number" step="any" value="${l.ritmo ?? ''}" placeholder="sin ritmo" data-cfg="ritmo|${id}"></td><td>${l.unidad}</td><td>${l.horasTurno}</td><td>${esc(l.cuadrilla)}</td><td><input value="${esc(l.planta || l.nombre)}" data-cfg="planta|${id}" style="width:150px"></td><td>${l.turnos.join(' · ')}</td></tr>`).join('')}</tbody></table>
   <p class="muted small">Cifras de ejemplo salvo lo que Ramo mencionó (29.000 u/h en Chocoramo y unas 114 horas efectivas por semana). Borrar un ritmo deja la carga en «sin ritmo».</p>
   <h2>Secuencias</h2>
   <table><thead><tr><th>Nombre</th>${DIAS.map((d) => `<th>${d}</th>`).join('')}</tr></thead><tbody>
@@ -338,12 +403,19 @@ function bind() {
       return pushOp({ t: 'turnos', line: lid, date: d, turnos: cur + +dl });
     }
     if ((el = g('[data-alert]'))) {
-      const a = alerts(res, S.week)[+el.dataset.alert];
+      const a = alertasSemana()[+el.dataset.alert];
       if (a) { const pid = a.prod || cfg.products.find((p) => p.linea === a.line)?.id || cfg.products[0].id; S.sel = { prod: pid, date: a.date }; }
       return render();
     }
     if ((el = g('[data-cell]')) && !g('button,select,input')) { const [p, d] = el.dataset.cell.split('|'); S.sel = { prod: p, date: d }; return render(); }
     if ((el = g('[data-restore]'))) return restoreVersion(+el.dataset.restore);
+    if ((el = g('[data-conf100]'))) { try { registrarConf(el.dataset.conf100); } catch (err) { return toast(err.message); } return render(); }
+    if ((el = g('[data-confotra]'))) return modalConfOtra(el.dataset.confotra);
+    if ((el = g('[data-confplanta]'))) {
+      const resC = compute(S.cfg), l = listaPlantas(S.cfg, resC, S.week, S.confirmaciones).find((x) => x.planta === el.dataset.confplanta);
+      try { for (const it of l.items.filter((i) => i.estado !== 'confirmada')) registrarConf(it.prod); } catch (err) { return toast(err.message); }
+      return render();
+    }
     if ((el = g('[data-alt-try]'))) {
       if (blocked()) return;
       const a = S.alt?.data?.lista?.[+el.dataset.altTry]; if (!a) return;
@@ -360,6 +432,7 @@ function bind() {
       const name = t.value; S.seqName = name;
       return pushOp({ t: 'sequence', name, pattern: S.sequences[name], week: wStart() });
     }
+    if (t.matches('[data-confirmante]')) { S.confirmante = t.value.trim(); return save(); }
     if (t.matches('[data-alt-fam]')) { S.altFam = t.value; return render(); }
     if (t.matches('[data-flujo]')) { S.flujo = t.value; return render(); }
     if (t.matches('[data-need],[data-inv],[data-ord],[data-corte]')) return editarDato(t);
@@ -367,6 +440,7 @@ function bind() {
     if (t.matches('[data-cfg]') || t.matches('[data-netted]')) { if (blocked()) return render(); }
     if (t.matches('[data-cfg]')) {
       const [what, id] = t.dataset.cfg.split('|');
+      if (what === 'planta') { S.cfg.lines[id].planta = t.value.trim() || S.cfg.lines[id].nombre; S.history.unshift({ when: now(), who: 'Producción', what: `Planta de ${id}: ${S.cfg.lines[id].planta}`, causa: 'Configuración' }); return render(); }
       const val = t.value === '' ? null : +t.value;
       if (what === 'ritmo') S.cfg.lines[id].ritmo = val;
       else if (what === 'factor') S.cfg.products.find((p) => p.id === id).factor = val || 1;
@@ -445,6 +519,14 @@ function editarDato(t) {
   return pushOp(v === 0 ? { t: 'orderDel', prod, date, qty: +q } : { t: 'orderSet', prod, date, antes: +q, qty: v });
 }
 
+function modalConfOtra(prod) {
+  const resC = compute(S.cfg), plan = planeadoSemana(resC, S.week, prod), p = S.cfg.products.find((x) => x.id === prod);
+  modalForm(`Confirmar ${esc(p.nombre)}`, `<p class="small">Planeado: <b>${N(plan)}</b> ${esc(p.unidadCom || '')}</p><label>Cantidad que puede fabricar la planta</label><input type="number" min="0" step="any" id="f-cant" value="${plan}">
+    <label>Motivo (obligatorio si es distinta de lo planeado)</label><input id="f-motivo" placeholder="Ej. falta empaque">`, () => {
+    try { registrarConf(prod, Number($('#f-cant').value), $('#f-motivo').value); } catch (err) { return err.message; }
+  }, 'Confirmar');
+}
+
 function modalRoll() {
   if (S.ops.length) return toast('Aplica o descarta los cambios en borrador antes de abrir la semana siguiente.');
   const nuevo = addDays(cfg.startDate, 7), ult = addDays(cfg.startDate, cfg.nWeeks * 7 + 6);
@@ -475,6 +557,7 @@ function act(a) {
     case 'discard': S.ops = []; S.redo = []; return render();
     case 'estado':
       if (S.estado === 2 && S.ops.length) return toast('Aplica o descarta los cambios en borrador antes de pasar a Oficial.');
+      if (S.estado === 2) return modalOficial();
       S.estado++; return render();
     case 'nueva-version':
       S.versions.push({ when: now(), cfg: clone(S.cfg), source: `Versión oficial (${S.source})` });
@@ -504,6 +587,8 @@ function act(a) {
       const data = alternativas(cfg, S.week, { familia: fam });
       S.altFam = data.familia; S.alt = { key: altKey(data.familia), data }; return render();
     }
+    case 'versiones': return modalVersiones();
+    case 'export-plantas': return exportPlantas();
     case 'roll': return modalRoll();
     case 'ord-add': {
       const prod = v('#o-prod'), date = v('#o-date'), qty = Number(v('#o-qty'));
