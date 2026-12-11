@@ -1,4 +1,4 @@
-import { compute, applyOps, repeatOps, describeOp, weekSummary, alerts, stockValue, addDays, wd, scheduleSet, rollWeek, DIAS, DIAS_LARGO, FLUJO_NOMBRE, fmt } from './engine.js';
+import { compute, applyOps, repeatOps, describeOp, weekSummary, alerts, stockValue, addDays, wd, scheduleSet, rollWeek, alternativas, familiasConRojo, ALT_TIPOS, DIAS, DIAS_LARGO, FLUJO_NOMBRE, fmt } from './engine.js';
 import { buildExample, weekPattern } from './data.js';
 import { parseUpload } from './upload.js';
 
@@ -215,8 +215,28 @@ function capView(sm) {
     <div class="layout"><div class="card scroll"><table class="grid"><thead><tr><th>Familia / producto</th>${days.map((d, i) => `<th class="dh" draggable="true" data-dh="${d}">${DIAS[i]}<small>${dshort(d)}</small></th>`).join('')}<th>Semana</th></tr></thead><tbody>${body}</tbody></table></div>
     <div class="side"><div class="card"><h3>Alertas (${al.length})</h3>${al.length ? al.map((x, i) => `<div class="alert ${x.tipo === 'sinritmo' ? 'warn' : ''}" data-alert="${i}">${esc(x.text)}</div>`).join('') : '<span class="ok">Todo cabe esta semana.</span>'}</div>
       <div class="card"><h3>Detalle de la celda</h3>${detail}</div>${changesCard()}
-      <div class="card"><h3>Alternativas</h3><p class="muted small">Fase 2: cuando haya rojo, aquí se mostrarán hasta tres opciones con su efecto (mover tiempo entre productos de la cuadrilla, extender horas, agregar turno o sábado, cambiar la secuencia, repartir la recuperación).</p></div></div></div>`;
+      ${altCard()}</div></div></div>`;
 }
+// ---------------- Alternativas ----------------
+const altKey = (fam) => [S.week, fam, JSON.stringify(S.ops), S.history.length, cfg.startDate].join('|');
+function altCard() {
+  const fams = familiasConRojo(res, S.week);
+  if (!fams.length) return '<div class="card"><h3>Alternativas</h3><span class="ok">No hay rojos esta semana: no hace falta buscar alternativas.</span></div>';
+  const fam = fams.includes(S.altFam) ? S.altFam : fams[0];
+  const hit = S.alt && S.alt.key === altKey(fam) ? S.alt.data : null;
+  const ef = (x) => `${x.redDays} día${x.redDays === 1 ? '' : 's'} en rojo, ${H1(x.over)} h por encima${x.unmet ? `, ${N(x.unmet)} sin cubrir` : ''}`;
+  let body;
+  if (!hit) body = '<p class="muted small">Calcula cambios que mejoren esta semana, con su efecto medido antes de que decidas.</p>';
+  else if (!hit.lista.length) body = `<p class="small">No encontré un cambio simple que mejore ${esc(fam)} sin empeorar otras semanas (se probaron ${hit.evaluadas}). Puedes combinar dos cambios, por ejemplo turno y horas extra, o revisar la secuencia a mano.</p>`;
+  else body = `<p class="small muted">Antes: ${ef(hit.base.w)}.</p>` + hit.lista.map((a, i) => `
+    <div class="alt"><div><span class="chip ${a.resuelve ? 'verde' : 'amarillo'}">${a.resuelve ? 'Lo resuelve' : 'Mejora, no lo resuelve'}</span> <span class="chip sinritmo">${ALT_TIPOS[a.tipo]}</span>${a.requiereAprobacion ? ' <span class="chip rojo">requiere aprobación</span>' : ''}</div>
+      <b>${esc(a.titulo)}</b><div class="small muted">${esc(a.detalle)}</div>
+      <div class="small">Después: ${ef(a.despues)}</div>
+      <button data-alt-try="${i}">Probar en el borrador</button></div>`).join('');
+  return `<div class="card"><h3>Alternativas</h3>
+    <div style="display:flex;gap:6px;margin-bottom:6px"><select data-alt-fam style="flex:1">${fams.map((f) => `<option ${f === fam ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select><button data-act="alt-find">${hit ? 'Recalcular' : 'Buscar alternativas'}</button></div>${body}</div>`;
+}
+
 function cellDetail({ prod: pid, date }) {
   const p = prod(pid), t = res.idx[date], r = res.rows[pid][t], ld = res.lineDay[p.linea][t];
   if (!r.run) return `<b>${esc(p.nombre)} · ${cap(DIAS_LARGO[wd(date)])} ${dshort(date)}</b><div class="kv"><span class="k">No se produce este día</span><b></b><span class="k">Necesidad del día</span><b>${N(r.need)}</b><span class="k">Saldo al cierre</span><b>${N(r.saldo)}</b></div>
@@ -324,6 +344,12 @@ function bind() {
     }
     if ((el = g('[data-cell]')) && !g('button,select,input')) { const [p, d] = el.dataset.cell.split('|'); S.sel = { prod: p, date: d }; return render(); }
     if ((el = g('[data-restore]'))) return restoreVersion(+el.dataset.restore);
+    if ((el = g('[data-alt-try]'))) {
+      if (blocked()) return;
+      const a = S.alt?.data?.lista?.[+el.dataset.altTry]; if (!a) return;
+      S.ops.push(...JSON.parse(JSON.stringify(a.ops))); S.redo = [];
+      toast('Alternativa en el borrador. Revisa el efecto y aplica con causa.'); return render();
+    }
     if ((el = g('[data-orddel]'))) { const [p, d, q] = el.dataset.orddel.split('|'); return pushOp({ t: 'orderDel', prod: p, date: d, qty: +q }); }
     if ((el = g('[data-act]'))) return act(el.dataset.act);
   };
@@ -334,6 +360,7 @@ function bind() {
       const name = t.value; S.seqName = name;
       return pushOp({ t: 'sequence', name, pattern: S.sequences[name], week: wStart() });
     }
+    if (t.matches('[data-alt-fam]')) { S.altFam = t.value; return render(); }
     if (t.matches('[data-flujo]')) { S.flujo = t.value; return render(); }
     if (t.matches('[data-need],[data-inv],[data-ord],[data-corte]')) return editarDato(t);
     if (t.matches('[data-so-metodo]')) { const sp = S.selPlan; const cur = { metodo: t.value, cantidad: 0, periodos: [], diasPeriodo: 21, diasCobertura: 0 }; return pushOp({ t: 'stock', prod: sp.prod, week: wStart(sp.week), val: cur }); }
@@ -472,6 +499,11 @@ function act(a) {
         : { metodo: 'cobertura', periodos: v('[data-so-per]').split(/[,;\s]+/).filter(Boolean).map(Number).filter((x) => !isNaN(x)), diasPeriodo: +v('[data-so-dp]') || 21, diasCobertura: +v('[data-so-dc]') || 0 };
       return pushOp({ t: 'stock', prod: sp.prod, week: wStart(sp.week), val });
     }
+    case 'alt-find': {
+      const fam = $('[data-alt-fam]')?.value;
+      const data = alternativas(cfg, S.week, { familia: fam });
+      S.altFam = data.familia; S.alt = { key: altKey(data.familia), data }; return render();
+    }
     case 'roll': return modalRoll();
     case 'ord-add': {
       const prod = v('#o-prod'), date = v('#o-date'), qty = Number(v('#o-qty'));
@@ -543,8 +575,10 @@ function modalApply() {
   modalForm(`Aplicar ${S.ops.length} cambio${S.ops.length > 1 ? 's' : ''}`, `<ol style="margin:0 0 8px;padding-left:18px">${S.ops.map((o) => `<li>${esc(describeOp(o, cfg))}</li>`).join('')}</ol>
     <label>Causa (obligatoria)</label><select id="f-causa"><option value="">Elige…</option>${CAUSAS.map((c) => `<option>${c}</option>`).join('')}</select>
     <label>Vigencia</label><select id="f-vig"><option value="1">Solo esta semana</option><option value="4">Desde esta semana por 1 mes</option><option value="13">Desde esta semana por 3 meses</option><option value="26">Desde esta semana por 6 meses</option></select>
+    ${S.ops.some((o) => o.t === 'cal' && o.entry.tipo === 'extension') ? '<label>Horas extra aprobadas por (obligatorio)</label><input id="f-aprob" placeholder="Nombre de quien aprueba">' : ''}
     <p class="small muted">La vigencia repite movimientos de secuencia y turnos. No repite festivos ni paradas (son de una fecha) ni ajustes de cantidad ni stock objetivo (valen solo para esa semana).</p>`, () => {
-    const causa = $('#f-causa').value; if (!causa) return 'Elige la causa: ningún cambio se aplica sin causa.';
+    let causa = $('#f-causa').value; if (!causa) return 'Elige la causa: ningún cambio se aplica sin causa.';
+    if ($('#f-aprob')) { const q = $('#f-aprob').value.trim(); if (!q) return 'Las horas extra requieren aprobación: escribe quién las aprueba.'; causa += ` · horas extra aprobadas por ${q}`; }
     const weeks = +$('#f-vig').value, ops = repeatOps(S.ops, weeks);
     S.cfg = applyOps(S.cfg, ops);
     for (const o of S.ops) S.history.unshift({ when: now(), who: 'Producción', what: describeOp(o, cfg) + (weeks > 1 ? ` (vigencia ${weeks} semanas)` : ''), causa });

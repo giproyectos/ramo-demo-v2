@@ -84,3 +84,5 @@ td.cur,th.cur{background:#fffbe8}
 .sec input[type=number]{width:84px}
 .empty-state{padding:40px;text-align:center;color:var(--mut)}
 .side input,.side select{min-width:0;max-width:100%}
+.alt{border:1px solid var(--line);border-radius:6px;padding:7px 8px;margin-bottom:7px;display:flex;flex-direction:column;gap:3px}
+.alt button{align-self:flex-start;margin-top:3px}

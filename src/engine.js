@@ -235,6 +235,7 @@ export function applyOp(cfg, op) {
   const c = cfg;
   switch (op.t) {
     case 'move': edit(c, op.prod, [op.from], [op.to]); break;
+    case 'addRun': edit(c, op.prod, [], [op.date]); break;
     case 'swapDays':
       for (const p of c.products) {
         const s = scheduleSet(c, p.id), A = s.has(op.a), B = s.has(op.b);
@@ -324,6 +325,7 @@ export function describeOp(op, cfg) {
   const dn = (d) => `${DIAS_LARGO[wd(d)]} ${d.slice(8)}/${d.slice(5, 7)}`;
   switch (op.t) {
     case 'move': return `${pn(op.prod)}: de ${dn(op.from)} a ${dn(op.to)}`;
+    case 'addRun': return `${pn(op.prod)}: corrida adicional el ${dn(op.date)}`;
     case 'swapDays': return `Intercambiar ${dn(op.a)} y ${dn(op.b)}`;
     case 'swapProds': return `Intercambiar ${pn(op.a)} y ${pn(op.b)}`;
     case 'invert': return `Invertir el orden de ${op.familia}`;
@@ -331,7 +333,7 @@ export function describeOp(op, cfg) {
     case 'turnos': return `${cfg.lines[op.line].nombre}: ${op.turnos} turno(s) el ${dn(op.date)}`;
     case 'cal': return `${op.entry.tipo[0].toUpperCase() + op.entry.tipo.slice(1)} el ${dn(op.entry.date)}${op.entry.horas ? ` (${op.entry.horas} h)` : ''}`;
     case 'adjust': return `Ajuste ${op.delta > 0 ? '+' : ''}${op.delta} a ${pn(op.prod)} (${dn(op.date)})`;
-    case 'stock': return `Stock objetivo de ${pn(op.prod)}`;
+    case 'stock': return `Stock objetivo de ${pn(op.prod)}, semana del ${dn(op.week)}${op.val.metodo === 'fijo' ? ': ' + f0(op.val.cantidad) : ' (días de cobertura)'}`;
     case 'need': return `Necesidad de ${pn(op.prod)} (${FLUJO_NOMBRE[op.flujo]}) ${dn(op.date)}: de ${f0(op.antes)} a ${f0(op.val)}`;
     case 'inventory': return `Inventario de ${pn(op.prod)}: de ${f0(op.antes)} a ${f0(op.val)}`;
     case 'orderAdd': return `Orden en curso de ${pn(op.prod)}: +${f0(op.qty)} el ${dn(op.date)}`;
@@ -375,4 +377,164 @@ export function rollWeek(cfg, { copiarUltima = true } = {}) {
   for (const k of Object.keys(c.adjustments || {})) if (!futuro(k.split('|')[1])) delete c.adjustments[k];
   for (const pid of Object.keys(c.stock || {})) for (const w of Object.keys(c.stock[pid].weeks || {})) if (!futuro(w)) delete c.stock[pid].weeks[w];
   return c;
+}
+
+// ---------- Alternativas calculadas ----------
+// Cuando una semana tiene rojo, propone hasta tres cambios, con su efecto medido, antes de aplicarlos.
+// Se trabaja de a una familia (cada una tiene su propia línea). Tipos, los que dijo usar Producción:
+// turno, horas, secuencia, corrida, cuadrilla, adelantar. Una alternativa solo se ofrece si mejora esa
+// familia en esa semana y no empeora el resto del horizonte. Límites físicos: 24 h por línea y día y
+// 4 h de extensión por día (ajustables en LIMITES).
+export const LIMITES = { horasDia: 24, extensionDia: 4 };
+export const ALT_TIPOS = {
+  turno: 'Agregar turno', horas: 'Extender horas', secuencia: 'Cambiar la secuencia',
+  corrida: 'Agregar una corrida', cuadrilla: 'Mover tiempo de la cuadrilla', adelantar: 'Repartir la recuperación',
+};
+const r2 = (x) => Math.round(x * 100) / 100;
+const turnosDe = (cfg, lid, d) => cfg.turnosByDate?.[lid]?.[d] ?? cfg.lines[lid].turnos[wd(d)];
+const cap1 = (s) => s[0].toUpperCase() + s.slice(1);
+function cerradoPorCalendario(cfg, lid, d) {
+  return (cfg.calendar || []).some((e) => e.date === d && (e.line === '*' || e.line === lid) && (e.tipo === 'festivo' || (e.tipo !== 'extension' && e.horas == null)));
+}
+// Semana de una familia (o de todo): días en rojo, horas por encima, unidades sin cubrir.
+function resumenFam(res, week, familia) {
+  const cfg = res.cfg, a = week * 7;
+  const prods = cfg.products.filter((p) => !familia || p.familia === familia);
+  const lines = [...new Set(prods.map((p) => p.linea))];
+  let redDays = 0, over = 0, unmet = 0;
+  for (const p of prods) for (const r of res.rows[p.id].slice(a, a + 7)) { if (r.saldo < 0) redDays++; unmet += r.sinCubrir; }
+  for (const l of lines) for (const x of res.lineDay[l].slice(a, a + 7)) if (x.req > x.avail + 1e-9) over += x.req - x.avail;
+  return { redDays, over, unmet, red: redDays > 0 || over > 1e-9 };
+}
+function medir(res, week, familia) {
+  let hRed = 0, hOver = 0;
+  for (let i = 0; i < res.cfg.nWeeks; i++) { const x = weekSummary(res, i); hRed += x.redDays; hOver += x.over; }
+  return { w: resumenFam(res, week, familia), hRed, hOver };
+}
+export function familiasConRojo(res, week) {
+  return [...new Set(res.cfg.products.map((p) => p.familia))].filter((f) => resumenFam(res, week, f).red);
+}
+
+function generar(cfg, res, week, familia) {
+  const a = week * 7, wk = Array.from({ length: 7 }, (_, i) => addDays(cfg.startDate, a + i)), monday = wk[0];
+  const out = [], dia = (d) => DIAS_LARGO[wd(d)];
+  const prodsFam = cfg.products.filter((p) => !familia || p.familia === familia);
+  const lineasFam = new Set(prodsFam.map((p) => p.linea));
+  const sobre = {};
+  for (const lid of lineasFam) for (const x of res.lineDay[lid].slice(a, a + 7)) if (x.req > x.avail + 1e-9) (sobre[lid] ||= []).push(x);
+  const rojos = prodsFam.filter((p) => res.rows[p.id].slice(a, a + 7).some((r) => r.saldo < 0));
+  const enSobre = prodsFam.filter((p) => (sobre[p.linea] || []).some((x) => res.rows[p.id][x.t].run));
+  const problema = [...new Set([...rojos, ...enSobre])];
+  const add = (tipo, titulo, detalle, ops, extra = {}) => out.push({ tipo, titulo, detalle, ops, ...extra });
+
+  // 1) agregar turno donde falta tiempo (sin pasar de 24 h por día)
+  for (const [lid, xs] of Object.entries(sobre)) {
+    const l = cfg.lines[lid], ops = [], det = []; let horas = 0;
+    for (const x of xs) {
+      const need = Math.max(1, Math.ceil((x.req - x.avail) / l.horasTurno - 1e-9)), cur = turnosDe(cfg, lid, x.date);
+      const k = Math.min(need, Math.floor((LIMITES.horasDia - x.avail) / l.horasTurno + 1e-9));
+      if (k < 1) continue;
+      ops.push({ t: 'turnos', line: lid, date: x.date, turnos: cur + k }); horas += k * l.horasTurno;
+      det.push(`${cap1(dia(x.date))}: +${k} turno${k > 1 ? 's' : ''} (queda en ${cur + k})${k < need ? ', no alcanza para todo' : ''}`);
+    }
+    if (ops.length) add('turno', `Agregar turno en ${l.nombre}`, det.join(' · '), ops, { personalHoras: horas });
+  }
+  // 2) extender horas (requiere aprobación; hasta 4 h por día)
+  for (const [lid, xs] of Object.entries(sobre)) {
+    const ops = [], det = []; let total = 0;
+    for (const x of xs) {
+      const h = Math.min(Math.max(0.5, Math.ceil((x.req - x.avail) * 2 - 1e-9) / 2), LIMITES.extensionDia, LIMITES.horasDia - x.avail);
+      if (h <= 0) continue;
+      total += h;
+      ops.push({ t: 'cal', entry: { date: x.date, line: lid, tipo: 'extension', horas: h, nota: 'Alternativa: horas extra' } });
+      det.push(`${cap1(dia(x.date))}: +${h} h${h < x.req - x.avail - 1e-9 ? ', no alcanza para todo' : ''}`);
+    }
+    if (ops.length) add('horas', `Extender horas en ${cfg.lines[lid].nombre}`, det.join(' · '), ops, { requiereAprobacion: true, personalHoras: total });
+  }
+  // 3) cambiar la secuencia
+  for (const p of problema) {
+    for (const r of res.rows[p.id].slice(a, a + 7).filter((x) => x.run))
+      for (const d of wk) {
+        const t = res.idx[d];
+        if (d === r.date || res.avail[p.linea][t] <= 0 || res.rows[p.id][t].run) continue;
+        add('secuencia', `Mover ${p.nombre} del ${dia(r.date)} al ${dia(d)}`, 'Cambia el orden de la semana; no agrega horas.', [{ t: 'move', prod: p.id, from: r.date, to: d }]);
+      }
+    for (const q of prodsFam.filter((q) => q.familia === p.familia && q.id > p.id))
+      add('secuencia', `Intercambiar ${p.nombre} y ${q.nombre}`, 'Cada uno toma los días del otro.', [{ t: 'swapProds', a: p.id, b: q.id, week: monday }]);
+  }
+  for (const f of new Set(problema.map((p) => p.familia))) add('secuencia', `Invertir el orden de ${f}`, 'Los productos corren en el orden contrario; los turnos no cambian.', [{ t: 'invert', familia: f, week: monday }]);
+
+  // 4) agregar una corrida (a veces abriendo un día sin producción)
+  for (const p of problema) {
+    const l = cfg.lines[p.linea];
+    for (const d of wk) {
+      const t = res.idx[d];
+      if (res.rows[p.id][t].run) continue;
+      if (res.avail[p.linea][t] > 0) add('corrida', `Correr ${p.nombre} también el ${dia(d)}`, 'Parte la cobertura en dos corridas y baja la carga de cada una.', [{ t: 'addRun', prod: p.id, date: d }]);
+      else if (turnosDe(cfg, p.linea, d) === 0 && !cerradoPorCalendario(cfg, p.linea, d))
+        add('corrida', `Abrir el ${dia(d)} con un turno y correr ${p.nombre}`, `${l.nombre}: +1 turno el ${dia(d)}.`, [{ t: 'turnos', line: p.linea, date: d, turnos: 1 }, { t: 'addRun', prod: p.id, date: d }], { personalHoras: l.horasTurno });
+    }
+  }
+  // 5) mover tiempo entre líneas de la misma cuadrilla
+  for (const [lid, xs] of Object.entries(sobre))
+    for (const [lid2, l2] of Object.entries(cfg.lines)) {
+      if (lid2 === lid || l2.cuadrilla !== cfg.lines[lid].cuadrilla) continue;
+      for (const x of xs) {
+        const y = res.lineDay[lid2][x.t], cur2 = turnosDe(cfg, lid2, x.date);
+        if (cur2 < 1 || y.avail - y.req < l2.horasTurno - 1e-9 || x.avail + cfg.lines[lid].horasTurno > LIMITES.horasDia) continue;
+        add('cuadrilla', `Pasar un turno de ${l2.nombre} a ${cfg.lines[lid].nombre} el ${dia(x.date)}`, `Misma cuadrilla (${l2.cuadrilla}); ${l2.nombre} tiene holgura ese día.`,
+          [{ t: 'turnos', line: lid2, date: x.date, turnos: cur2 - 1 }, { t: 'turnos', line: lid, date: x.date, turnos: turnosDe(cfg, lid, x.date) + 1 }]);
+      }
+    }
+  // 6) repartir la recuperación: subir el stock objetivo de forma escalonada en las semanas anteriores,
+  //    sin pasar de lo que cada semana puede producir de más en su primera corrida.
+  if (week > 0)
+    for (const p of problema) {
+      const ritmo = cfg.lines[p.linea].ritmo;
+      if (!ritmo) continue;
+      const rs = res.rows[p.id].slice(a, a + 7);
+      const porSaldo = -Math.min(0, ...rs.map((r) => r.saldo));
+      const porHoras = rs.filter((r) => r.run).reduce((m, r) => Math.max(m, Math.max(0, res.lineDay[p.linea][r.t].req - res.lineDay[p.linea][r.t].avail) * ritmo / p.factor), 0);
+      const falta = Math.max(porSaldo, porHoras);
+      if (falta <= 0) continue;
+      const n = Math.min(week, 6), ops = [], det = [];
+      let cum = 0;
+      for (let j = 0; j < n && cum < falta; j++) {
+        const wi = week - n + j, mon = addDays(cfg.startDate, wi * 7);
+        const first = res.rows[p.id].slice(wi * 7, wi * 7 + 7).find((r) => r.run);
+        if (!first) continue;
+        const ld = res.lineDay[p.linea][first.t];
+        const slack = Math.floor(((ld.avail - ld.req) * ritmo) / p.factor + 1e-9);
+        const step = Math.min(Math.ceil((falta - cum) / (n - j)), slack);
+        if (step <= 0) continue;
+        cum += step;
+        const so0 = stockValue(cfg.stock?.[p.id]?.weeks?.[mon] || cfg.stock?.[p.id]?.default || { metodo: 'fijo', cantidad: 0 });
+        ops.push({ t: 'stock', prod: p.id, week: mon, val: { metodo: 'fijo', cantidad: so0 + cum } });
+        det.push(`S${wi + 1}: stock objetivo +${Math.round(cum).toLocaleString('es-CO')}`);
+      }
+      if (ops.length) add('adelantar', `Repartir la recuperación de ${p.nombre} en ${ops.length} semana${ops.length > 1 ? 's' : ''}`, det.join(' · ') + '. Se construye inventario antes con horas libres.', ops);
+    }
+  return out;
+}
+
+// familia: nombre de la familia a resolver (por defecto, la primera con rojo)
+export function alternativas(cfg, week, { familia, max = 3 } = {}) {
+  const base = compute(cfg);
+  const familias = familiasConRojo(base, week);
+  if (!familias.length) return { familia: null, familias, base: null, lista: [], evaluadas: 0 };
+  const fam = familia && familias.includes(familia) ? familia : familias[0];
+  const mb = medir(base, week, fam), cands = generar(cfg, base, week, fam), buenas = [];
+  for (const c of cands) {
+    const m = medir(compute(applyOps(cfg, c.ops)), week, fam);
+    const mejora = m.w.redDays < mb.w.redDays || m.w.over < mb.w.over - Math.max(0.25, 0.05 * mb.w.over);
+    const noEmpeora = m.hRed <= mb.hRed && m.hOver <= mb.hOver + 1e-6;
+    if (!mejora || !noEmpeora) continue;
+    buenas.push({ ...c, antes: { redDays: mb.w.redDays, over: r2(mb.w.over), unmet: mb.w.unmet }, despues: { redDays: m.w.redDays, over: r2(m.w.over), unmet: m.w.unmet },
+      resuelve: !m.w.red, score: [m.w.redDays, r2(m.w.over), m.hRed, r2(m.hOver), c.personalHoras || 0, c.ops.length] });
+  }
+  const cmp = (x, y) => { for (let i = 0; i < x.score.length; i++) if (x.score[i] !== y.score[i]) return x.score[i] - y.score[i]; return 0; };
+  buenas.sort(cmp);
+  const lista = [], tipos = new Set();
+  for (const b of buenas) { if (tipos.has(b.tipo)) continue; tipos.add(b.tipo); lista.push(b); if (lista.length === max) break; }
+  return { familia: fam, familias, base: mb, lista, evaluadas: cands.length };
 }

@@ -47,7 +47,16 @@ Plan de producción, capacidad y programación, configuración, ventana de carga
   - La necesidad de la nueva última semana se copia de la anterior o se deja vacía, a elección. Lo copiado es un supuesto: se debe reemplazar por la necesidad real.
   - Guarda la versión anterior (restaurable) y deja el plan de la semana nueva en «Inicial». Funciona también desde «Oficial».
   - Pide aplicar o descartar el borrador antes de abrir.
-- Siguen sin resolverse: alternativas calculadas, usuarios compartidos, confirmación de plantas y formato real de carga.
+
+## Alternativas calculadas (auditoría, hallazgo F2)
+En «Capacidad y programación», el panel **Alternativas** busca cambios cuando la semana tiene rojo. Se trabaja de a una familia (cada una tiene su línea).
+- **Cómo funciona:** genera opciones, aplica cada una sobre una copia, recalcula el plan completo y se queda con las que **mejoran esa familia esa semana** (al menos un día menos en rojo o 5 % menos de horas por encima) **sin empeorar el resto del horizonte**. Muestra hasta tres, de tipos distintos, con el antes y el después. Nada se aplica solo: «Probar en el borrador» las pasa al borrador, donde se aplican con causa como cualquier cambio.
+- **Los seis tipos** (los que dijo usar Miguel): agregar turno; extender horas; cambiar la secuencia (mover un producto, intercambiar dos, invertir la familia); agregar una corrida (o abrir un día sin producción con un turno); pasar un turno entre líneas de la misma cuadrilla; y repartir la recuperación en varias semanas.
+- **Repartir la recuperación:** sube el stock objetivo de forma escalonada en las semanas anteriores, sin pasar de lo que cada una puede producir de más. Adelantar día a día no sirve: el plan descuenta el inventario en cada corrida, así que solo cuenta la última corrida.
+- **Límites que se asumieron [Confirmar con Ramo]:** máximo 24 h por línea y día, y máximo 4 h de extensión por día (`LIMITES` en `src/engine.js`). Las horas extra **requieren aprobación**: al aplicarlas se pide quién las aprueba y queda en el historial.
+- **Qué no hace:** no combina cambios (si un solo cambio no alcanza, lo dice y se pueden sumar dos a mano), no conoce costos ni disponibilidad real de personal, y «cuadrilla» solo tiene efecto cuando dos líneas comparten cuadrilla (en los datos de ejemplo no ocurre).
+
+- Siguen sin resolverse: usuarios compartidos, confirmación de plantas y formato real de carga.
 
 ## Comportamientos a tener presentes
 - El saldo usa lo que **cabe**, no lo planificado (ejemplo del martes festivo: rojo desde el jueves).
