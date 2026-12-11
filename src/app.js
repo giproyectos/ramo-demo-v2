@@ -1,5 +1,6 @@
 import { compute, applyOps, repeatOps, describeOp, weekSummary, alerts, stockValue, addDays, wd, scheduleSet, DIAS, DIAS_LARGO, fmt } from './engine.js';
 import { buildExample, weekPattern } from './data.js';
+import { parseUpload } from './upload.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -11,11 +12,32 @@ const ESTADOS = ['Inicial', 'Enviado a Distribución', 'Ajustado', 'Oficial'];
 const CAUSAS = ['Empaque', 'Personal', 'Equipo', 'Calidad', 'Limpieza', 'Foco de planta', 'Otra'];
 
 const base0 = buildExample();
+const KEY = 'ramo-demo-v2';
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const SAVED = ['cfg', 'ops', 'redo', 'week', 'tab', 'familia', 'estado', 'sequences', 'seqName', 'scenarios', 'history', 'versions', 'source'];
+function loadSaved() {
+  try {
+    const d = JSON.parse(localStorage.getItem(KEY) || 'null');
+    return d && d.v === 1 && d.cfg?.products && d.cfg?.lines ? d : null;
+  } catch { return null; }
+}
 const S = {
   cfg: base0, ops: [], redo: [], week: 0, tab: 'plan', sel: null, selPlan: null, expanded: new Set(),
   familia: '', estado: 0, sequences: { 'Base (Ramo)': weekPattern(base0) }, seqName: 'Base (Ramo)',
   scenarios: [], history: [], versions: [], source: 'Datos de ejemplo',
+  ...(loadSaved() || {}),
 };
+// Guarda en este navegador para que recargar la página no pierda el trabajo. Lo que no cabe o no se puede guardar solo avisa.
+function save() {
+  try {
+    const d = { v: 1 };
+    for (const k of SAVED) d[k] = S[k];
+    d.versions = S.versions.slice(-8);
+    localStorage.setItem(KEY, JSON.stringify(d));
+  } catch {
+    if (!save.warned) { save.warned = true; toast('No se pudo guardar en este navegador: al recargar se perderán los cambios.'); }
+  }
+}
 const draftCfg = () => applyOps(S.cfg, S.ops);
 let res, cfg;
 function recalc() { cfg = draftCfg(); res = compute(cfg); }
@@ -25,8 +47,10 @@ const families = () => [...new Set(cfg.products.map((p) => p.familia))];
 const locked = () => S.estado === 3;
 
 function toast(m) { const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => (t.hidden = true), 2600); }
+const LOCK_MSG = 'Semana oficial: solo lectura. Crea una nueva versión para cambiarla.';
+function blocked() { if (!locked()) return false; toast(LOCK_MSG); return true; }
 function pushOp(op) {
-  if (locked()) return toast('Semana oficial: solo lectura. Crea una nueva versión para cambiarla.');
+  if (blocked()) return;
   S.ops.push(op); S.redo = []; render();
 }
 
@@ -47,6 +71,7 @@ function render() {
   ${S.tab === 'plan' ? planView() : S.tab === 'cap' ? capView(sm) : confView()}
   ${S.tab !== 'conf' ? draftBar() : ''}`;
   bind();
+  save();
 }
 
 function draftBar() {
@@ -234,8 +259,14 @@ function confView() {
   <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap"><select data-rule-prod>${c.products.map((p) => `<option value="${p.id}">${esc(p.nombre)}</option>`).join('')}</select>
     <select data-rule-dia>${DIAS_LARGO.map((d, i) => `<option value="${i}">${d}</option>`).join('')}</select><button data-act="rule-dia">Prohibir ese día</button>
     <select data-rule-p2>${c.products.map((p) => `<option value="${p.id}">${esc(p.nombre)}</option>`).join('')}</select><button data-act="rule-mismo">No correr el mismo día que el de la izquierda</button></div>
+  <h2>Versiones anteriores</h2>
+  <p class="muted small">Cada carga de archivo y cada «Crear nueva versión» guardan lo que había antes. Restaurar deja la versión actual guardada en esta lista.</p>
+  <table><thead><tr><th>Cuándo</th><th>Origen</th><th></th></tr></thead><tbody>${S.versions.map((v, i) => `<tr><td>${esc(v.when)}</td><td style="white-space:normal;text-align:left">${esc(v.source)}</td><td><button data-restore="${i}">Restaurar</button></td></tr>`).reverse().join('') || '<tr><td colspan="3" class="muted">Todavía no hay versiones guardadas.</td></tr>'}</tbody></table>
   <h2>Historial</h2>
-  <table><thead><tr><th>Cuándo</th><th>Quién</th><th>Qué</th><th>Causa</th></tr></thead><tbody>${S.history.map((h) => `<tr><td>${h.when}</td><td>${h.who}</td><td style="white-space:normal;text-align:left">${esc(h.what)}</td><td>${esc(h.causa)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Todavía no hay cambios aplicados.</td></tr>'}</tbody></table></div>`;
+  <table><thead><tr><th>Cuándo</th><th>Quién</th><th>Qué</th><th>Causa</th></tr></thead><tbody>${S.history.map((h) => `<tr><td>${h.when}</td><td>${h.who}</td><td style="white-space:normal;text-align:left">${esc(h.what)}</td><td>${esc(h.causa)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">Todavía no hay cambios aplicados.</td></tr>'}</tbody></table>
+  <h2>Reiniciar demo</h2>
+  <p class="muted small">Todo se guarda en este navegador. Reiniciar borra el trabajo guardado y vuelve a los datos de ejemplo.</p>
+  <button data-act="reset">Reiniciar demo</button></div>`;
 }
 
 // ---------------- Eventos ----------------
@@ -261,6 +292,7 @@ function bind() {
       return render();
     }
     if ((el = g('[data-cell]')) && !g('button,select,input')) { const [p, d] = el.dataset.cell.split('|'); S.sel = { prod: p, date: d }; return render(); }
+    if ((el = g('[data-restore]'))) return restoreVersion(+el.dataset.restore);
     if ((el = g('[data-act]'))) return act(el.dataset.act);
   };
   root.onchange = (e) => {
@@ -271,6 +303,7 @@ function bind() {
       return pushOp({ t: 'sequence', name, pattern: S.sequences[name], week: wStart() });
     }
     if (t.matches('[data-so-metodo]')) { const sp = S.selPlan; const cur = { metodo: t.value, cantidad: 0, periodos: [], diasPeriodo: 21, diasCobertura: 0 }; return pushOp({ t: 'stock', prod: sp.prod, week: wStart(sp.week), val: cur }); }
+    if (t.matches('[data-cfg]') || t.matches('[data-netted]')) { if (blocked()) return render(); }
     if (t.matches('[data-cfg]')) {
       const [what, id] = t.dataset.cfg.split('|');
       const val = t.value === '' ? null : +t.value;
@@ -325,12 +358,19 @@ const now = () => new Date().toLocaleString('es-CO', { dateStyle: 'short', timeS
 
 function act(a) {
   const v = (s) => $(s)?.value;
+  if (['seq-change', 'parada', 'apply', 'load', 'rule-dia', 'rule-mismo', 'mv', 'qty', 'adj-plan', 'so-apply', 'undo', 'redo', 'discard'].includes(a) && blocked()) return;
   switch (a) {
     case 'undo': S.redo.push(S.ops.pop()); return render();
     case 'redo': if (S.redo.length) S.ops.push(S.redo.pop()); return render();
     case 'discard': S.ops = []; S.redo = []; return render();
-    case 'estado': S.estado++; return render();
-    case 'nueva-version': S.estado = 0; return render();
+    case 'estado':
+      if (S.estado === 2 && S.ops.length) return toast('Aplica o descarta los cambios en borrador antes de pasar a Oficial.');
+      S.estado++; return render();
+    case 'nueva-version':
+      S.versions.push({ when: now(), cfg: clone(S.cfg), source: `Versión oficial (${S.source})` });
+      S.history.unshift({ when: now(), who: 'Producción', what: 'Nueva versión a partir de la oficial; la oficial quedó guardada en Versiones anteriores', causa: 'Versión' });
+      S.estado = 0; toast('Nueva versión creada. La oficial quedó guardada.'); return render();
+    case 'reset': return openModal('<h2>Reiniciar demo</h2><p>Se borran el borrador, el historial, los escenarios, las versiones y los archivos cargados, y se vuelve a los datos de ejemplo.</p>', () => { try { localStorage.removeItem(KEY); } catch {} location.reload(); return 'Reiniciando…'; }, 'Reiniciar');
     case 'mv': { const sel = S.sel, to = v('[data-mv-to]'); if (to !== sel.date) { pushOp({ t: 'move', prod: sel.prod, from: sel.date, to }); S.sel = { prod: sel.prod, date: to }; render(); } return; }
     case 'qty': {
       const sel = S.sel, r = res.rows[sel.prod][res.idx[sel.date]], q = +v('[data-qty]'), motivo = v('[data-qty-motivo]').trim();
@@ -411,12 +451,13 @@ function modalApply() {
   if (!S.ops.length) return toast('No hay cambios en el borrador.');
   modalForm(`Aplicar ${S.ops.length} cambio${S.ops.length > 1 ? 's' : ''}`, `<ol style="margin:0 0 8px;padding-left:18px">${S.ops.map((o) => `<li>${esc(describeOp(o, cfg))}</li>`).join('')}</ol>
     <label>Causa (obligatoria)</label><select id="f-causa"><option value="">Elige…</option>${CAUSAS.map((c) => `<option>${c}</option>`).join('')}</select>
-    <label>Vigencia</label><select id="f-vig"><option value="1">Solo esta semana</option><option value="4">Desde esta semana por 1 mes</option><option value="13">Desde esta semana por 3 meses</option><option value="26">Desde esta semana por 6 meses</option></select>`, () => {
+    <label>Vigencia</label><select id="f-vig"><option value="1">Solo esta semana</option><option value="4">Desde esta semana por 1 mes</option><option value="13">Desde esta semana por 3 meses</option><option value="26">Desde esta semana por 6 meses</option></select>
+    <p class="small muted">La vigencia repite movimientos de secuencia y turnos. No repite festivos ni paradas (son de una fecha) ni ajustes de cantidad ni stock objetivo (valen solo para esa semana).</p>`, () => {
     const causa = $('#f-causa').value; if (!causa) return 'Elige la causa: ningún cambio se aplica sin causa.';
     const weeks = +$('#f-vig').value, ops = repeatOps(S.ops, weeks);
     S.cfg = applyOps(S.cfg, ops);
     for (const o of S.ops) S.history.unshift({ when: now(), who: 'Producción', what: describeOp(o, cfg) + (weeks > 1 ? ` (vigencia ${weeks} semanas)` : ''), causa });
-    S.ops = []; S.redo = []; if (S.estado === 0 || S.estado === 1) S.estado = Math.max(S.estado, 0);
+    S.ops = []; S.redo = [];
     toast('Cambios aplicados');
   }, 'Aplicar');
 }
@@ -448,6 +489,16 @@ function modalResumen() {
   openModal(`<h2>Resumen para la reunión · semana ${w + 1} (${dshort(wStart())})</h2><table><thead><tr><th>Familia</th><th>% de capacidad usada</th><th>Unidades por fuera</th><th>Espacio libre</th><th>Horas extra requeridas</th></tr></thead><tbody>${rows}</tbody></table>`, null);
 }
 
+function restoreVersion(i) {
+  if (blocked()) return;
+  const v = S.versions[i]; if (!v) return;
+  if (S.ops.length) return toast('Aplica o descarta los cambios en borrador antes de restaurar una versión.');
+  S.versions.push({ when: now(), cfg: clone(S.cfg), source: S.source });
+  S.cfg = clone(v.cfg); S.source = v.source;
+  S.history.unshift({ when: now(), who: 'Producción', what: `Se restauró la versión «${v.source}» (${v.when})`, causa: 'Versión' });
+  toast('Versión restaurada'); render();
+}
+
 // ---------------- Carga y exportación ----------------
 function exportPlan() {
   const wb = XLSX.utils.book_new(), dates = res.dates;
@@ -470,79 +521,22 @@ function templateWB() {
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['fecha', 'linea', 'tipo', 'horas', 'nota']]), 'calendario');
   return wb;
 }
-function parseUpload(wb) {
-  const errors = [], c = JSON.parse(JSON.stringify(S.cfg));
-  const resolve = (x) => c.products.find((p) => p.id === String(x).trim() || p.nombre.toLowerCase() === String(x).trim().toLowerCase());
-  const sheet = (n) => (wb.Sheets[n] ? XLSX.utils.sheet_to_json(wb.Sheets[n], { defval: null, raw: false, dateNF: 'yyyy-mm-dd' }) : null);
-  const diff = [], missing = new Set();
-  const num = (v, hoja, fila) => { const n = Number(String(v).replace(/\./g, '').replace(',', '.')) ; if (v === null || v === '' || isNaN(n) || n < 0) { errors.push(`Hoja ${hoja}, fila ${fila}: cantidad «${v}» no válida`); return null; } return n; };
-  const isoDate = (v, hoja, fila) => { const s = String(v).slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) { errors.push(`Hoja ${hoja}, fila ${fila}: fecha «${v}» no válida`); return null; } return s; };
-  const nec = sheet('necesidad');
-  if (nec) {
-    const touched = new Set(), next = JSON.parse(JSON.stringify(S.cfg.need));
-    nec.forEach((r, i) => {
-      const p = resolve(r.producto); if (!p) { missing.add(String(r.producto)); return; }
-      const q = num(r.cantidad, 'necesidad', i + 2), d = isoDate(r.fecha, 'necesidad', i + 2); if (q == null || d == null) return;
-      const fl = ['cedi', 'hd', 'export', 'innov'].includes(String(r.flujo).toLowerCase()) ? String(r.flujo).toLowerCase() : 'cedi';
-      const key = p.id + '|' + d;
-      if (!touched.has(key)) { touched.add(key); (next[p.id] ||= {})[d] = { cedi: 0, hd: 0, export: 0, innov: 0 }; }
-      next[p.id][d][fl] += q;
-    });
-    const sum = (o) => Object.values(o || {}).reduce((x, y) => x + y, 0);
-    for (const key of touched) {
-      const [pid, d] = key.split('|'), pn = c.products.find((x) => x.id === pid).nombre;
-      const a0 = sum(S.cfg.need[pid]?.[d]), b0 = sum(next[pid][d]);
-      if (a0 !== b0) diff.push(`${pn}, ${DIAS_LARGO[wd(d)]} ${dshort(d)}: de ${N(a0)} a ${N(b0)}`);
-    }
-    c.need = next;
-  }
-  const inv = sheet('inventario_y_ordenes');
-  if (inv) {
-    const ni = {}, no = {};
-    inv.forEach((r, i) => {
-      const p = resolve(r.producto); if (!p) { missing.add(String(r.producto)); return; }
-      const q = num(r.cantidad, 'inventario_y_ordenes', i + 2); if (q == null) return;
-      if (String(r.tipo).toLowerCase().startsWith('inv')) ni[p.id] = (ni[p.id] || 0) + q;
-      else { const d = isoDate(r.fecha, 'inventario_y_ordenes', i + 2); if (d) (no[p.id] ||= []).push({ date: d, qty: q }); }
-    });
-    for (const p of c.products) {
-      if ((S.cfg.inventory[p.id] || 0) !== (ni[p.id] || 0)) diff.push(`${p.nombre}: inventario de ${N(S.cfg.inventory[p.id] || 0)} a ${N(ni[p.id] || 0)}`);
-      if (JSON.stringify(S.cfg.orders[p.id] || []) !== JSON.stringify(no[p.id] || [])) diff.push(`${p.nombre}: cambian las órdenes en curso`);
-    }
-    c.inventory = ni; c.orders = no;
-  }
-  const rt = sheet('ritmos_y_turnos');
-  if (rt) rt.forEach((r, i) => {
-    const l = c.lines[r.linea]; if (!l) { errors.push(`Hoja ritmos_y_turnos, fila ${i + 2}: línea «${r.linea}» no existe`); return; }
-    const before = JSON.stringify([l.ritmo, l.turnos]);
-    l.ritmo = r.ritmo === null || r.ritmo === '' ? null : Number(r.ritmo); DIAS.forEach((d, k) => { if (r[d] !== null && r[d] !== '') l.turnos[k] = Number(r[d]); });
-    if (before !== JSON.stringify([l.ritmo, l.turnos])) diff.push(`${l.nombre}: cambian el ritmo o los turnos`);
-  });
-  const cal = sheet('calendario');
-  if (cal && (cal.length || S.cfg.calendar.length)) {
-    c.calendar = [];
-    cal.forEach((r, i) => { const d = isoDate(r.fecha, 'calendario', i + 2); if (d) c.calendar.push({ date: d, line: r.linea || '*', tipo: r.tipo || 'festivo', horas: r.horas === null || r.horas === '' ? null : Number(r.horas), nota: r.nota || '' }); });
-    if (JSON.stringify(c.calendar) !== JSON.stringify(S.cfg.calendar)) diff.push(`Calendario: ${c.calendar.length} eventos (antes ${S.cfg.calendar.length}).`);
-  }
-  if (missing.size) errors.unshift(`Productos que no existen (se omiten sus filas): ${[...missing].join(', ')}`);
-  const noRate = c.products.filter((p) => !c.lines[p.linea].ritmo).map((p) => p.nombre);
-  if (noRate.length) diff.push(`Sin ritmo (se cargan, pero su carga quedará «sin ritmo»): ${noRate.join(', ')}`);
-  return { c, errors, diff };
-}
 function modalCarga() {
   openModal(`<h2>Cargar archivo</h2><p class="small muted">Excel con cuatro hojas: <code>necesidad</code>, <code>inventario_y_ordenes</code>, <code>ritmos_y_turnos</code>, <code>calendario</code>. Mientras llega el formato real de Ramo puedes partir de la plantilla.</p>
     <button id="tpl">Descargar plantilla</button> <input type="file" id="f-file" accept=".xlsx,.xls,.csv" style="margin-left:8px;width:auto"><div id="up-out"></div>`, null);
   $('#tpl').onclick = () => XLSX.writeFile(templateWB(), 'plantilla_ramo.xlsx');
   $('#f-file').onchange = async (e) => {
     const f = e.target.files[0]; if (!f) return;
-    const wb = XLSX.read(await f.arrayBuffer(), { type: 'array', cellDates: false });
-    const { c, errors, diff } = parseUpload(wb), out = $('#up-out');
+    const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
+    const rowsOf = (n) => (wb.Sheets[n] ? XLSX.utils.sheet_to_json(wb.Sheets[n], { defval: null, raw: true }) : null);
+    const { c, errors, diff } = parseUpload({ necesidad: rowsOf('necesidad'), inventario_y_ordenes: rowsOf('inventario_y_ordenes'), ritmos_y_turnos: rowsOf('ritmos_y_turnos'), calendario: rowsOf('calendario') }, S.cfg), out = $('#up-out');
     out.innerHTML = `${errors.length ? `<h3>Errores (${errors.length})</h3><ul class="err">${errors.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
       <h3>Qué cambia frente a la versión anterior (${diff.length})</h3><ul>${diff.slice(0, 40).map((x) => `<li>${esc(x)}</li>`).join('') || '<li class="muted">Sin diferencias.</li>'}</ul>${diff.length > 40 ? `<div class="muted small">…y ${diff.length - 40} más</div>` : ''}
       <button class="primary" id="up-apply" ${diff.length ? '' : 'disabled'}>Aplicar (se conserva la versión anterior)</button>`;
     const ap = $('#up-apply');
     if (ap) ap.onclick = () => {
-      S.versions.push({ when: now(), cfg: S.cfg, source: S.source }); S.cfg = c; S.source = 'Archivo ' + f.name;
+      if (blocked()) return;
+      S.versions.push({ when: now(), cfg: clone(S.cfg), source: S.source }); S.cfg = c; S.source = 'Archivo ' + f.name;
       S.history.unshift({ when: now(), who: 'Producción', what: `Carga de ${f.name} (${diff.length} diferencias)`, causa: 'Carga' });
       closeModal(); render(); toast('Archivo cargado');
     };

@@ -133,12 +133,14 @@ test('Invertir el maíz mueve los sabores y no cambia los turnos', () => {
 
 test('Deshacer devuelve exactamente al estado anterior', () => {
   const cfg = buildExample();
+  const snap = JSON.stringify(cfg);
   const ops = [{ t: 'move', prod: 'bloque', from: D(1), to: D(3) }, { t: 'invert', familia: 'Maíz', week: START }];
-  const before = JSON.stringify(compute(applyOps(cfg, ops.slice(0, 1))));
-  const after = JSON.stringify(compute(applyOps(cfg, ops.slice(0, 1))));
-  assert.equal(before, after);
-  assert.equal(JSON.stringify(applyOps(cfg, [])), JSON.stringify(cfg));
-  assert.notEqual(JSON.stringify(compute(applyOps(cfg, ops))), before);
+  const conAmbos = JSON.stringify(compute(applyOps(cfg, ops)));
+  const sinElUltimo = JSON.stringify(compute(applyOps(cfg, ops.slice(0, 1))));
+  assert.equal(JSON.stringify(cfg), snap); // aplicar cambios no modifica la configuración original
+  assert.notEqual(conAmbos, sinElUltimo);
+  assert.equal(JSON.stringify(compute(applyOps(cfg, ops.slice(0, 1)))), sinElUltimo); // deshacer = volver a calcular sin el último
+  assert.equal(JSON.stringify(compute(applyOps(cfg, []))), JSON.stringify(compute(cfg)));
 });
 
 test('Intercambiar dos días intercambia todas las filas', () => {
@@ -170,4 +172,13 @@ test('Ajuste con motivo cambia lo que se produce', () => {
   const cfg = buildExample();
   const a = applyOps(cfg, [{ t: 'adjust', prod: 'bloque', date: D(0), delta: 200, motivo: 'pedido especial' }]);
   assert.equal(compute(a).rows.bloque[0].planned, compute(cfg).rows.bloque[0].planned + 200);
+});
+
+test('Vigencia: un festivo o una parada no se repiten cada semana', () => {
+  const ops = repeatOps([
+    { t: 'cal', entry: { date: D(1), line: '*', tipo: 'festivo' } },
+    { t: 'turnos', line: 'bloques', date: D(0), turnos: 2 },
+  ], 4);
+  assert.equal(ops.filter((o) => o.t === 'cal').length, 1);
+  assert.equal(ops.filter((o) => o.t === 'turnos').length, 4);
 });

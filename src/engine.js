@@ -295,7 +295,8 @@ export function repeatOps(ops, weeks) {
   const shift = (v, n) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? addDays(v, n) : v);
   for (const op of ops) {
     out.push(op);
-    if (['adjust', 'stock', 'param'].includes(op.t)) continue;
+    // Cantidades, stock y parámetros valen para lo que se eligió; un festivo o una parada es de una fecha concreta: no se repite.
+    if (['adjust', 'stock', 'param', 'cal'].includes(op.t)) continue;
     for (let k = 1; k < weeks; k++) {
       const o = clone(op), n = 7 * k;
       for (const key of ['from', 'to', 'a', 'b', 'date', 'week']) if (o[key]) o[key] = shift(o[key], n);
