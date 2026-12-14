@@ -86,16 +86,21 @@ function pushOp(op) {
 }
 
 // ---------------- Vista general ----------------
+let animarEntrada = null, animarFin = 0;
 function render() {
   recalc();
   const guardado = [...document.querySelectorAll('#app .scroll')].map((e) => [e.scrollLeft, e.scrollTop]), ventana = [window.scrollX, window.scrollY];
   const sm = weekSummary(res, S.week);
-  $('#app').innerHTML = `
+  const app = $('#app'), animar = animarEntrada !== S.tab; animarEntrada = S.tab;
+  app.classList.toggle('entrando', animar);
+  if (animar) { clearTimeout(animarFin); animarFin = setTimeout(() => app.classList.remove('entrando'), 2600); }
+  app.innerHTML = `
   <div class="banner">${S.source === 'Datos de ejemplo' ? 'DATOS DE EJEMPLO' : 'DATOS DE EJEMPLO · ' + esc(S.source.replace(/^Archivo /, 'archivo '))}</div>
   <div class="aviso-movil">Esta es una herramienta de escritorio: en pantallas pequeñas solo se ve bien el titular y las alertas. Úsala en un computador.</div>
   <div class="top">
-    <h1>Ramo · Capacidad y programación</h1>
-    
+    <div class="lockup">
+      <h1><span class="marca">Ramo</span><span>Capacidad y programación</span></h1>
+    </div>
     <button data-act="roll" title="Cierra la semana 1 y abre una nueva al final del horizonte">Abrir semana siguiente ›</button>
     ${USO.modo === 'servidor' ? `<span class="meta">${esc(USO.usuario.nombre)} · ${ROLES[USO.usuario.rol]}${USO.usuario.planta ? ' · ' + esc(USO.usuario.planta) : ''}${puedeCap('plan') ? '' : puedeCap('datos') ? ' · solo datos de entrada' : puedeCap('confirmar') ? ' · confirma su planta' : ' · solo lectura'} <button data-act="salir">Salir</button></span>` : ''}
     <div class="tabs">
@@ -123,7 +128,7 @@ function titular() {
   if (prox >= 0) { const f = familiasConRojo(res, prox); l2 = `▲ Próxima semana que no cabe: <b>S${prox + 1}</b> (${dshort(wStart(prox))})${f.length ? ' · ' + esc(f.join(', ')) : ''} · ${N(weekSummary(res, prox).unmet)} sin cubrir <button data-week="${prox}">Ver S${prox + 1}</button>`; }
   else l2 = sm.red ? 'Ninguna otra semana del horizonte tiene problema.' : `✓ Ninguna semana del horizonte (${cfg.nWeeks}) tiene problema.`;
   const n = S.ops.length, l3 = `Corte ${dshort(cfg.corte)} · ${S.source === 'Datos de ejemplo' ? 'Datos de ejemplo' : esc(S.source)}${S.history[0] ? ' · última acción: ' + esc(S.history[0].when) : ''}${n ? ` · <b>${n} cambio${n > 1 ? 's' : ''} sin aplicar</b> <button data-tab="cap">Revisar</button>` : ''}`;
-  return `<div class="titular ${sm.red ? 'mal' : 'bien'}" role="status" aria-live="polite"><div><b>Semana ${w + 1} · ${dshort(ws)} al ${dshort(we)}</b> ${cuerpo}</div><div class="small">${l2}</div><div class="small muted">${l3}</div></div>`;
+  return `<div class="titular ${sm.red ? 'mal' : 'bien'}" role="status" aria-live="polite"><div class="num" aria-hidden="true"><small>Semana</small>S${w + 1}</div><div><b>Semana ${w + 1} · ${dshort(ws)} al ${dshort(we)}</b> ${cuerpo}</div><div class="small">${l2}</div><div class="small muted">${l3}</div></div>`;
 }
 
 function previewBar() {
@@ -303,7 +308,7 @@ function plantasView() {
   if (!cerrado) return head + `<div class="empty-state"><b>La confirmación se abre cuando el plan esté cerrado.</b><br>Hoy está en «${ESTADOS[S.estado]}». Pasa el plan a «Ajustado» u «Oficial» en Plan de producción. Tampoco se puede exportar por planta antes de eso.</div>`;
   const resC = compute(S.cfg), plantas = listaPlantas(S.cfg, resC, w, S.confirmaciones).filter((x) => USO.usuario?.rol !== 'planta' || x.planta === USO.usuario.planta);
   const n = (x) => N(x);
-  return head + `<div class="sec" style="padding-top:0"><p class="muted small">Lo planeado es lo que cabe de la semana. Cada confirmación guarda quién, cuándo y por qué. Una confirmación menor aparece como alerta en Capacidad y programación para una segunda ronda; si el plan cambia después, queda «por reconfirmar».</p>
+  return head + `<div class="sec"><p class="muted small">Lo planeado es lo que cabe de la semana. Cada confirmación guarda quién, cuándo y por qué. Una confirmación menor aparece como alerta en Capacidad y programación para una segunda ronda; si el plan cambia después, queda «por reconfirmar».</p>
     ${plantas.map(({ planta, items }) => `<h2>${esc(planta)} <button data-confplanta="${esc(planta)}" class="small">Confirmar todo al 100 %</button></h2>
       <div class="card scroll"><table><thead><tr><th>Producto</th><th>Planeado</th><th>Confirmado</th><th>Diferencia</th><th>Estado</th><th>Confirmó</th><th></th></tr></thead><tbody>
       ${items.map((it) => { const [cls, lab] = ESTADO_CONF[it.estado]; return `<tr><td>${esc(it.nombre)} <span class="muted small">${esc(it.unidad)}</span></td><td>${n(it.planeado)}</td><td>${it.confirmado == null ? '—' : n(it.confirmado)}</td>
@@ -429,7 +434,7 @@ function datosView() {
   return `<div class="bar"><button data-week="${Math.max(0, w - 1)}">‹</button><b>Semana ${w + 1} · del ${dshort(wStart())}</b><button data-week="${Math.min(cfg.nWeeks - 1, w + 1)}">›</button>
       <span class="muted small">Los cambios quedan en el borrador y se aplican con causa, como cualquier otro.</span><span class="sp"></span>
       <label>Fecha de corte <input type="date" data-corte${ed('corte')} value="${cfg.corte}"></label><button data-act="load">Cargar archivo</button></div>
-    <div class="sec" style="padding-top:0"><h2 style="margin-top:4px">Necesidad por día</h2>
+    <div class="sec"><h2 style="margin-top:4px">Necesidad por día</h2>
     <div class="bar" style="padding:0 0 6px"><label>Flujo <select data-flujo>${Object.entries(FLUJO_NOMBRE).map(([k, n]) => `<option value="${k}" ${k === fl ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       <span class="muted small">Se edita un flujo a la vez; el total semanal suma los cuatro. Hard Discount y exportación son bajo pedido.</span></div>
     <div class="card scroll"><table><thead><tr><th>Producto</th>${days.map((d, i) => `<th style="text-align:center">${DIAS[i]}<br><small class="muted">${dshort(d)}</small></th>`).join('')}<th>Total semana</th></tr></thead><tbody>${rows}</tbody></table></div>

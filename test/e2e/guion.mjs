@@ -17,7 +17,7 @@ for (const m of ['playwright', process.env.PWPATH, '/opt/node-tools/node_modules
 }
 if (!chromium) { console.error('No se encontró Playwright. Instálalo con: npm i -D playwright && npx playwright install chromium'); process.exit(2); }
 
-const TIPOS = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+const TIPOS = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.png': 'image/png' };
 const srv = createServer((q, s) => {
   const u = new URL(q.url, 'http://x').pathname, f = normalize(join(raiz, u === '/' ? 'index.html' : u));
   if (!f.startsWith(raiz) || !existsSync(f) || !TIPOS[extname(f)]) { s.writeHead(404).end(); return; }
