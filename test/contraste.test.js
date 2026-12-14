@@ -9,13 +9,12 @@ const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
 
 test('Contraste: los pares texto/fondo cumplen 4,5:1 (WCAG AA)', () => {
   const pares = [
-    ['ceniza', 'kraft'], ['ceniza', 'hoja'], ['ceniza', 'hoja2'], ['tinta', 'kraft'], ['tinta', 'hoja2'],
-    ['ok', 'lima'], ['ok', 'lima-tenue'], ['warn', 'sol'], ['brasa', 'durazno'], ['brasa', 'hoja2'], ['gray', 'graybg'],
-    ['tinta', 'bermellon'], ['tinta', 'sol'], ['tinta', 'sol-tenue'], ['tinta', 'lima'], ['tinta', '#FF8F6E'],
-    ['lima', 'tinta'], ['hoja', 'tinta'], ['#ffffff', 'cobalto'], ['#ffffff', 'brasa'], ['cobalto', 'hoja2'], ['cobalto', 'brand2'],
-    ['bermellon', 'tinta'], ['sol', 'tinta'],
+    ['humo', 'hueso'], ['humo', 'papel'], ['grafito', 'hueso'], ['grafito', 'papel'], ['ok', 'verde-tenue'], ['warn', 'warnbg'],
+    ['vino', 'vino-tenue'], ['vino', 'papel'], ['gray', 'graybg'], ['pino', 'papel'], ['pino', 'hueso'], ['pizarra', 'papel'], ['pizarra', 'brand2'],
+    ['hueso', 'pino'], ['sobre-pino-aprox', 'pino'], ['laton', 'pino'], ['laton-tenue', 'grafito'], ['hueso', 'grafito'], ['grafito', 'laton'],
+    ['#ffffff', 'vino'], ['#2B0A0F', '#D99AA1'], ['grafito', 'laton-tenue'], ['hueso', 'pino2'], ['laton', 'grafito'],
   ];
-  const c = (x) => (x.startsWith('#') ? x : v(x));
+  const c = (x) => (x === 'sobre-pino-aprox' ? '#C9CBC1' : x.startsWith('#') ? x : v(x));
   for (const [t, f] of pares) assert.ok(ratio(c(t), c(f)) >= 4.5, `${t} sobre ${f}: ${ratio(c(t), c(f)).toFixed(2)}`);
 });
 
