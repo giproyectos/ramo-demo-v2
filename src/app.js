@@ -25,6 +25,11 @@ function loadSaved() {
     return d && d.v === 1 && d.cfg?.products && d.cfg?.lines ? d : null;
   } catch { return null; }
 }
+// ?demo=guion parte siempre del estado del paso 1 del guion (datos de ejemplo, sin trabajo guardado) y quita el parámetro para que recargar conserve el trabajo.
+try {
+  const q = new URLSearchParams(location.search);
+  if (q.get('demo') === 'guion') { localStorage.removeItem(KEY); q.delete('demo'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); }
+} catch {}
 const S = {
   cfg: base0, ops: [], redo: [], week: 0, tab: 'plan', sel: null, selPlan: null, expanded: new Set(),
   familia: '', flujo: 'cedi', estado: 0, oficiales: [], confirmaciones: {}, confirmante: '', sequences: { 'Base (Ramo)': weekPattern(base0) }, seqName: 'Base (Ramo)',
@@ -184,10 +189,20 @@ function planDetail({ prod: pid, week: w }) {
       <div class="small muted">Días por periodo · días de cobertura</div>`}
     <button data-act="so-apply" style="margin-top:6px">Aplicar stock objetivo</button></div>`;
 }
+// Sugerencia de recorte: solo productos que corren el mismo día y en la misma línea que el faltante (RF-08).
 function sugerirRecorte(p, a) {
-  const hermanos = cfg.products.filter((x) => x.linea === p.linea).sort((x, y) => y.prioridad - x.prioridad);
-  const low = hermanos[0];
-  return `<div class="alert warn" style="cursor:default">No cabe: faltan ${N(a.unmet)} ${esc(p.unidadCom || 'unidades')}. Sugerencia: recortar primero «${esc(low.nombre)}» (menor prioridad de la línea). El plan final ya muestra lo que cabe y deja el resto como pendiente; si prefieres sacrificar otro producto, ajústalo con motivo.</div>`;
+  const linea = cfg.lines[p.linea], falta = a.rs.filter((r) => r.run && r.sinCubrir > 0), partes = [];
+  for (const r of falta) {
+    const dia = `${DIAS_LARGO[wd(r.date)]} ${dshort(r.date)}`;
+    const horasFalta = linea.ritmo ? (r.sinCubrir * p.factor) / linea.ritmo : 0;
+    const cand = cfg.products.filter((x) => x.id !== p.id && x.linea === p.linea && x.prioridad > p.prioridad)
+      .map((x) => ({ x, r: res.rows[x.id].find((q) => q.date === r.date) }))
+      .filter((c) => c.r && c.r.run && c.r.effective > 0).sort((u, v) => v.x.prioridad - u.x.prioridad);
+    if (!cand.length) { partes.push(`${dia}: no hay a quién recortar ese día (ningún producto de menor prioridad corre en la línea). Prueba las alternativas de abajo.`); continue; }
+    const c = cand[0], uds = Math.min(c.r.effective, Math.ceil((horasFalta * linea.ritmo) / c.x.factor)), libera = linea.ritmo ? (uds * c.x.factor) / linea.ritmo : 0;
+    partes.push(`${dia}: recortar «${esc(c.x.nombre)}» (menor prioridad que corre ese día); libera ${H1(libera)} h y deja de producir ${N(uds)} ${esc(c.x.unidadCom || 'unidades')}.`);
+  }
+  return `<div class="alert warn" style="cursor:default">No cabe: faltan ${N(a.unmet)} ${esc(p.unidadCom || 'unidades')}.<br>${partes.join('<br>')}<br><span class="small">El plan final ya muestra lo que cabe y deja el resto como pendiente; si prefieres sacrificar otro producto, ajústalo con motivo.</span></div>`;
 }
 
 // ---------------- Capacidad y programación ----------------

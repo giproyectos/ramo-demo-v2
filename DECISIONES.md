@@ -98,6 +98,13 @@ Hay dos modos. **Local** (`npm start`, o el artefacto publicado): un solo usuari
 
 La carga de Excel usa un formato propio (cuatro hojas: necesidad, inventario_y_ordenes, ritmos_y_turnos, calendario). Los archivos de `ejemplos/` se generan desde los datos modelados para mostrar que la carga funciona. Cuando Ramo confirme que la lógica les sirve y entregue datos reales, se adapta el lector a su formato (RF-02).
 
+## Especificación de la fase 2 (11 dic): estado
+
+- **Hecho:** RF-01 (horizonte móvil, abrir semana siguiente), RF-03 (edición de datos), RF-04 (guion, `?demo=guion`, S7 con solución), RF-05 (`npm run test:e2e`), RF-07 (alternativas; los costos son supuestos), RF-08 (recorte solo entre productos que corren el mismo día y línea), RF-09, RF-10, RF-11 y RF-12 (usuarios y servidor).
+- **Pendiente de datos o de decisión:** RF-00 (decidir el modelo de reparto con Producción: se mantiene la ventana de cobertura mientras tanto), RF-02 (formato real de Ramo), RF-06 en lo de licencia, RF-13 (salida a SAP) y RF-14 (reportes exportables).
+- **Diferencia con la especificación:** el costo de las alternativas no usa todavía la fórmula con pesos editables de RF-07; ordena por horas que faltan, horas extra y cambios.
+- La promoción de S7 se bajó de +35 % a +18 % para que la historia tenga una salida razonable.
+
 ## Comportamientos a tener presentes
 - El saldo usa lo que **cabe**, no lo planificado (ejemplo del martes festivo: rojo desde el jueves).
 - Dentro de una ventana, las órdenes en curso se restan completas aunque entren más tarde que la necesidad del primer día (fórmula de 6.3); por eso puede verse un saldo negativo el día de la corrida si la orden llega después.

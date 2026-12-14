@@ -79,6 +79,8 @@ test('Mover tiempo entre líneas de la misma cuadrilla', () => {
 
 test('Repartir la recuperación: sube el stock objetivo de forma escalonada en semanas anteriores', () => {
   const cfg = buildExample(), sem = 6;
+  // Promoción mucho más fuerte que la de la demo (que sí tiene solución): ya no alcanza ni con horas extra razonables.
+  for (const id of ['choco-u', 'choco-x5']) for (const [d, f] of Object.entries(cfg.need[id])) if (d >= addDays(START, 42) && d < addDays(START, 49)) for (const k of Object.keys(f)) f[k] = Math.round(f[k] * 1.35 / 1.18);
   const { lista } = alternativas(cfg, sem, { familia: 'Chocoramo', max: 10 });
   const a = lista.find((x) => x.tipo === 'adelantar');
   assert.ok(a, 'debe ofrecer repartir la recuperación');

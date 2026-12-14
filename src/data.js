@@ -3,7 +3,7 @@ import { addDays, wd } from './engine.js';
 
 export const START = '2026-12-07'; // lunes
 const WEEK_FACTOR = [1, 1, 1.02, 1, 0.98, 1.03, 1, 1, 1, 1.02, 1, 1.04, 1];
-const CHOCO_FACTOR = [1, 1, 1.02, 1, 0.98, 1.03, 1.35, 1, 1, 1.02, 1, 1.04, 1]; // semana 7: promoción
+const CHOCO_FACTOR = [1, 1, 1.02, 1, 0.98, 1.03, 1.18, 1, 1, 1.02, 1, 1.04, 1]; // semana 7: promoción
 
 export function buildExample() {
   const products = [

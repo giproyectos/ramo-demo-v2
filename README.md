@@ -5,6 +5,8 @@ Demo para Producción: plan de producción (cuánto producir), capacidad (cabe o
 ```bash
 npm start        # sirve en http://localhost:8080
 npm run servidor  # modo multiusuario (ver DECISIONES.md); admin con RAMO_ADMIN_CLAVE
+npm run lint      # revisa la sintaxis
+npm run test:e2e   # recorre el guion de la demo en un navegador (requiere Playwright)
 npm test         # pruebas del motor de cálculo (Node 20+)
 ```
 
@@ -21,3 +23,12 @@ npm test         # pruebas del motor de cálculo (Node 20+)
 - `test/engine.test.js` — los ejemplos de la sección 6.6 de la especificación y varias pruebas de aceptación de la sección 9.
 - `DECISIONES.md` — qué se asumió donde la especificación decía «Confirmar».
 - `vendor/` — SheetJS (Apache-2.0), para leer y escribir Excel.
+
+
+## Guion de la demo
+
+`docs/GUION_DEMO.md` — recorrido de 10 minutos. Se arranca con `?demo=guion`.
+
+## Licencia
+
+Pendiente: GI Proyectos debe definir la licencia del repositorio (SheetJS lleva la suya en `vendor/xlsx.LICENSE`).
