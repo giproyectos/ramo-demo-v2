@@ -436,6 +436,15 @@ function resumenFam(res, week, familia) {
   for (const l of lines) for (const x of res.lineDay[l].slice(a, a + 7)) if (x.req > x.avail + 1e-9) over += x.req - x.avail;
   return { redDays, over, unmet, red: redDays > 0 || over > 1e-9 };
 }
+// Cuántas veces el horizonte entero incumple una regla de planta (día no permitido, no el mismo día).
+function violacionesRegla(res) {
+  let n = 0;
+  for (const r of res.cfg.rules || []) for (let t = 0; t < res.dates.length; t++) {
+    if (r.tipo === 'dia_no_permitido') { if (wd(res.dates[t]) === r.dia && res.rows[r.prod]?.[t].run) n++; }
+    else if (r.tipo === 'no_mismo_dia') { if (r.prods.every((id) => res.rows[id]?.[t].run)) n++; }
+  }
+  return n;
+}
 function medir(res, week, familia) {
   let hRed = 0, hOver = 0;
   for (let i = 0; i < res.cfg.nWeeks; i++) { const x = weekSummary(res, i); hRed += x.redDays; hOver += x.over; }
@@ -565,9 +574,12 @@ export function alternativas(cfg, week, { familia, max = 3 } = {}) {
   const familias = familiasConRojo(base, week);
   if (!familias.length) return { familia: null, familias, base: null, lista: [], evaluadas: 0 };
   const fam = familia && familias.includes(familia) ? familia : familias[0];
+  const reglas0 = violacionesRegla(base);
   const mb = medir(base, week, fam), cands = generar(cfg, base, week, fam), buenas = [];
   for (const c of cands) {
-    const m = medir(compute(applyOps(cfg, c.ops)), week, fam);
+    const rc = compute(applyOps(cfg, c.ops));
+    if (violacionesRegla(rc) > reglas0) continue; // nunca propone algo que rompa una regla de planta vigente
+    const m = medir(rc, week, fam);
     const mejora = m.w.redDays < mb.w.redDays || m.w.over < mb.w.over - Math.max(0.25, 0.05 * mb.w.over);
     const noEmpeora = m.hRed <= mb.hRed && m.hOver <= mb.hOver + 1e-6;
     if (!mejora || !noEmpeora) continue;

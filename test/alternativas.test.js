@@ -126,3 +126,29 @@ test('Con más tipos que lugares, la lista combina criterios distintos (A, B, C)
   const letras = r.flatMap((x) => x.criterios.map((c) => c.letra));
   assert.ok(letras.includes('A') && letras.includes('B') && letras.includes('C') && letras.includes('$'));
 });
+
+test('Reglas de planta: ninguna alternativa viola una regla vigente (prueba de mutación de RF-07)', () => {
+  // Bloque corre lunes y martes; con el martes festivo, «correr Bloque también el jueves» es una alternativa válida...
+  const sinRegla = alternativas(festivoMartes(), 0, { familia: BLOQUES, max: 10 }).lista;
+  assert.ok(sinRegla.some((a) => a.ops.some((o) => o.t === 'addRun' && o.prod === 'bloque' && o.date === D(3))), 'sin regla se ofrece el jueves');
+  // ...pero con «Bloque no corre el jueves» ya no debe ofrecerse ni mover producción a ese día.
+  const cfg = applyOps(festivoMartes(), []);
+  cfg.rules = [{ tipo: 'dia_no_permitido', prod: 'bloque', dia: 3 }];
+  const conRegla = alternativas(cfg, 0, { familia: BLOQUES, max: 10 }).lista;
+  assert.ok(conRegla.length > 0);
+  for (const a of conRegla) {
+    const res = compute(applyOps(cfg, a.ops));
+    const viola = res.rows.bloque.some((r) => r.run && new Date(r.date + 'T00:00:00Z').getUTCDay() === 4);
+    assert.equal(viola, false, a.titulo);
+  }
+  assert.equal(conRegla.some((a) => a.ops.some((o) => o.t === 'addRun' && o.date === D(3))), false);
+});
+
+test('Reglas de planta: «no el mismo día» también se respeta', () => {
+  const cfg = festivoMartes();
+  cfg.rules = [{ tipo: 'no_mismo_dia', prods: ['bloque', 'ramito'] }];
+  for (const a of alternativas(cfg, 0, { familia: BLOQUES, max: 10 }).lista) {
+    const res = compute(applyOps(cfg, a.ops));
+    assert.equal(res.rows.bloque.some((r, t) => r.run && res.rows.ramito[t].run), false, a.titulo);
+  }
+});
