@@ -865,11 +865,23 @@ function act(a) {
 // ---------------- Ventanas ----------------
 function openModal(html, onOk, okLabel = 'Aceptar', wide) {
   const m = $('#modal'); m.hidden = false;
-  m.innerHTML = `<div class="modal" ${wide ? 'style="min-width:640px"' : ''}>${html}<div class="err" id="m-err"></div><div class="acts"><button id="m-cancel">${onOk ? 'Cancelar' : 'Cerrar'}</button>${onOk ? `<button class="primary" id="m-ok">${okLabel}</button>` : ''}</div></div>`;
+  const previo = document.activeElement; m._volverA = previo && previo !== document.body ? previo : null;
+  m.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="m-titulo" ${wide ? 'style="min-width:640px"' : ''}>${html}<div class="err" id="m-err"></div><div class="acts"><button id="m-cancel">${onOk ? 'Cancelar' : 'Cerrar'}</button>${onOk ? `<button class="primary" id="m-ok">${okLabel}</button>` : ''}</div></div>`;
+  m.querySelector('h2')?.setAttribute('id', 'm-titulo'); $('#m-err').setAttribute('role', 'alert');
   $('#m-cancel').onclick = closeModal;
+  // Teclado: el foco entra al primer campo, Tab no sale de la ventana y Escape la cierra (como Cancelar).
+  m.onkeydown = (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); $('#m-cancel').click(); return; }
+    if (e.key !== 'Tab') return;
+    const f = [...m.querySelectorAll('input:not([disabled]),select,textarea,button:not([disabled]),summary,[tabindex="0"]')].filter((x) => x.offsetParent !== null);
+    if (!f.length) return;
+    const i = f.indexOf(document.activeElement);
+    if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
+  };
+  queueMicrotask(() => (m.querySelector('input:not([type=file]),select') || $('#m-ok') || $('#m-cancel'))?.focus());
   if (onOk) $('#m-ok').onclick = () => { const err = onOk(); if (err) $('#m-err').textContent = err; else { closeModal(); render(); } };
 }
-const closeModal = () => { $('#modal').hidden = true; $('#modal').innerHTML = ''; };
+const closeModal = () => { const m = $('#modal'), v = m._volverA; m.hidden = true; m.innerHTML = ''; m.onkeydown = null; m._volverA = null; if (v && v.isConnected) v.focus(); };
 const modalForm = (title, fields, onOk, okLabel) => openModal(`<h2>${title}</h2>${fields}`, onOk, okLabel);
 
 function modalSeqChange() {
@@ -982,7 +994,7 @@ function templateWB() {
   const wb = XLSX.utils.book_new(), c = S.cfg, rows = [['producto', 'fecha', 'cantidad', 'flujo']];
   for (const p of c.products) for (const [d, f] of Object.entries(c.need[p.id] || {})) for (const k of ['cedi', 'hd', 'export', 'innov']) if (f[k]) rows.push([p.id, d, f[k], k]);
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'necesidad');
-  const inv = [['producto', 'tipo', 'fecha', 'cantidad']];
+  const inv = [['producto', 'tipo', 'fecha', 'cantidad', '', 'Nota: un inventario negativo es lo que quedó sin cubrir la semana anterior. Necesidad y órdenes no pueden ser negativas.']];
   for (const p of c.products) { if (c.inventory[p.id]) inv.push([p.id, 'inventario', c.corte, c.inventory[p.id]]); for (const o of c.orders[p.id] || []) inv.push([p.id, 'orden', o.date, o.qty]); }
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(inv), 'inventario_y_ordenes');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['linea', 'ritmo', ...DIAS], ...Object.entries(c.lines).map(([k, l]) => [k, l.ritmo, ...l.turnos])]), 'ritmos_y_turnos');
@@ -1009,13 +1021,14 @@ function modalCarga() {
     try { if (cambia) { const r = reencuadrar(S.cfg, ini, { nWeeks: n, corte: cor }); base = r.c; desc = r; } }
     catch (e) { out.innerHTML = `<ul class="err"><li>${esc(e.message)}</li></ul>`; return; }
     const { c, errors, diff, pisadas } = parseUpload(hojas, base);
-    const dn = desc?.descartados;
+    const dn = desc?.descartados, bloquea = errors.some((e) => /^(Hoja .*fila \d+|Configuración resultante)/.test(e));
     out.innerHTML = `${cambia ? `<h3>Nuevo horizonte</h3><p class="small">Semana 1 = ${dshort(ini)}, corte ${dshort(cor)}, ${n} semanas. Lo anterior queda en «Versiones anteriores».${desc.total ? `<br><b>Se descartan ${desc.total} cambios con fecha fuera del nuevo horizonte</b> (necesidad ${dn.necesidad}, órdenes ${dn.ordenes}, calendario ${dn.calendario}, secuencias ${dn.secuencias}, turnos ${dn.turnos}, ajustes ${dn.ajustes}, stock objetivo ${dn.stock}).` : ''}</p>` : ''}
       ${errors.length ? `<h3>Errores (${errors.length})</h3><ul class="err">${errors.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
       ${pisadas.length ? `<h3>Va a pisar ediciones manuales (${pisadas.length})</h3><ul class="err">${pisadas.slice(0, 20).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
       ${S.estado === 1 && S.enviado ? htmlCambiosPlan(cambiosFrenteAEnviado(c)) : ''}
       <h3>Qué cambia frente a la versión anterior (${diff.length})</h3><ul>${diff.slice(0, 40).map((x) => `<li>${esc(x)}</li>`).join('') || '<li class="muted">Sin diferencias.</li>'}</ul>${diff.length > 40 ? `<div class="muted small">… y ${diff.length - 40} más.</div>` : ''}
-      <button class="primary" id="up-apply" ${diff.length || cambia ? '' : 'disabled'}>Aplicar (se conserva la versión anterior)</button>`;
+      ${bloquea ? '<p class="err"><b>No se puede aplicar mientras haya errores en las filas.</b> Corrige el archivo y vuelve a cargarlo.</p>' : ''}
+      <button class="primary" id="up-apply" ${(diff.length || cambia) && !bloquea ? '' : 'disabled'}>Aplicar (se conserva la versión anterior)</button>`;
     const ap = $('#up-apply');
     if (ap) ap.onclick = () => {
       if (blocked()) return;

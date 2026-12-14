@@ -64,6 +64,16 @@ export function validarValor(tipo, v, { maxTurnos = MAX_TURNOS } = {}) {
     case 'costo':
       if (!finito(v) || v < 0 || v > 1e6) return no('El peso debe ser un número mayor o igual a cero.');
       return { ok: true };
+    case 'horas': // horas de una parada o de una extensión
+      if (!finito(v) || v <= 0 || v > 24) return no('Las horas van de más de 0 a 24.');
+      return { ok: true };
+    case 'delta': // ajuste de cantidad
+      if (!finito(v)) return no('Escribe un número.');
+      if (Math.abs(v) > MAX_VALOR) return no('Ese ajuste es demasiado grande (más de cien millones).');
+      return { ok: true };
+    case 'cobertura': // días de cobertura o de periodo del stock objetivo
+      if (!Number.isInteger(v) || v < 0 || v > 365) return no('Los días van de 0 a 365 (enteros).');
+      return { ok: true };
     case 'fecha': return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? { ok: true } : no('Fecha no válida.');
     default: return no(`Tipo de valor desconocido: ${tipo}`);
   }
@@ -99,8 +109,18 @@ export function validarCfg(cfg, { maxTurnos = MAX_TURNOS } = {}) {
     const f = validarValor('factor', p.factor); if (!f.ok) push(`Factor de ${p.id}: ${f.motivo}`);
     const q = validarValor('prioridad', p.prioridad); if (!q.ok) push(`Prioridad de ${p.id}: ${q.motivo}`);
   }
+  for (const e of cfg.calendar || []) if (e.horas != null) { const r = validarValor('horas', e.horas); if (!r.ok) push(`Calendario ${e.date}: ${r.motivo}`); }
+  for (const [k, a] of Object.entries(cfg.adjustments || {})) { const r = validarValor('delta', a?.delta); if (!r.ok) push(`Ajuste ${k}: ${r.motivo}`); }
+  for (const [pid, st] of Object.entries(cfg.stock || {})) for (const v of [st?.default, ...Object.values(st?.weeks || {})]) { const r = validarStock(v); if (!r.ok) push(`Stock objetivo de ${pid}: ${r.motivo}`); }
   for (const [k, v] of Object.entries(cfg.costos || {})) { const r = validarValor('costo', v); if (!r.ok) push(`Peso «${k}»: ${r.motivo}`); }
   return errs;
+}
+
+function validarStock(v) {
+  if (!v) return { ok: true };
+  if (v.cantidad != null) { const r = validarValor('necesidad', v.cantidad); if (!r.ok) return r; }
+  for (const k of ['diasPeriodo', 'diasCobertura']) if (v[k] != null) { const r = validarValor('cobertura', v[k]); if (!r.ok) return r; }
+  return { ok: true };
 }
 
 // Una operación del borrador antes de entrar a él.
@@ -111,6 +131,9 @@ export function validarOp(op, cfg) {
     case 'orderAdd': case 'orderSet': return validarValor('orden', op.qty);
     case 'turnos': return validarValor('turnos', op.turnos);
     case 'param': return op.what === 'ritmo' ? validarValor('ritmo', op.val) : op.what === 'factor' ? validarValor('factor', op.val) : validarValor('prioridad', op.val);
+    case 'cal': return op.entry?.horas != null ? validarValor('horas', op.entry.horas) : { ok: true };
+    case 'adjust': return validarValor('delta', op.delta);
+    case 'stock': return validarStock(op.val);
     default: return { ok: true };
   }
 }

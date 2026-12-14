@@ -8,6 +8,7 @@ const CAPS = {
   planta: ['ver', 'confirmar'],
   direccion: ['ver'],
 };
+import { validarCfg } from './validacion.js';
 export const puede = (rol, cap) => !!CAPS[rol]?.includes(cap);
 
 // Lo que se comparte entre personas. El borrador, la semana en pantalla, etc. son personales.
@@ -26,8 +27,14 @@ export function validarCambio(u, antes, despues) {
   const no = (motivo) => ({ ok: false, motivo });
   const rol = u.rol;
   if (!despues || typeof despues !== 'object' || !despues.cfg?.products || !despues.cfg?.lines) return no('El estado enviado no es válido.');
+  if (!antes) { const m = validarCfg(despues.cfg); if (m.length) return { ok: false, invalido: true, motivo: `Valores no válidos: ${m.slice(0, 5).join(' · ')}` }; }
   if (!antes) return puede(rol, 'plan') ? { ok: true, cambios: COMPARTIDO.slice() } : no('Solo Producción puede publicar el plan por primera vez.');
   const cambios = COMPARTIDO.filter((k) => !igual(antes[k], despues[k]));
+  // Valores imposibles: solo se rechaza lo que este cambio introduce, para no bloquear a nadie por datos viejos.
+  if (cambios.includes('cfg')) {
+    const viejos = new Set(validarCfg(antes.cfg)), nuevos = validarCfg(despues.cfg).filter((m) => !viejos.has(m));
+    if (nuevos.length) return { ok: false, invalido: true, motivo: `Valores no válidos: ${nuevos.slice(0, 5).join(' · ')}` };
+  }
   const falla = (k) => no(`Tu rol (${ROLES[rol]}) no puede cambiar «${k}».`);
   const soloDatos = !puede(rol, 'plan');
   for (const k of cambios) {

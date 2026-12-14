@@ -1,5 +1,5 @@
 // Lectura y validación del archivo de carga. Sin DOM ni librerías: recibe las filas ya extraídas del Excel.
-import { MAX_VALOR } from './validacion.js';
+import { MAX_VALOR, leerNumero, validarValor, validarCfg } from './validacion.js';
 import { DIAS, DIAS_LARGO, wd, diffDays, addDays, fmt } from './engine.js';
 
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
@@ -89,8 +89,14 @@ export function parseUpload(sheets, cfg) {
     const ni = {}, no = {};
     inv.forEach((r, i) => {
       const p = resolve(r.producto); if (!p) { missing.add(String(r.producto)); return; }
-      const q = qty(r.cantidad, 'inventario_y_ordenes', i + 2); if (q == null) return;
-      if (String(r.tipo ?? '').trim().toLowerCase().startsWith('inv')) ni[p.id] = (ni[p.id] || 0) + q;
+      const esInv = String(r.tipo ?? '').trim().toLowerCase().startsWith('inv');
+      let q;
+      if (esInv) { // el inventario puede ser negativo: es lo que quedó sin cubrir la semana anterior
+        q = leerNumero(r.cantidad, { negativo: true });
+        const v = q == null ? { ok: false, motivo: 'no es un número' } : validarValor('inventario', q);
+        if (!v.ok) { errors.push(`Hoja inventario_y_ordenes, fila ${i + 2}: inventario «${r.cantidad}»: ${v.motivo}`); return; }
+      } else { q = qty(r.cantidad, 'inventario_y_ordenes', i + 2); if (q == null) return; }
+      if (esInv) ni[p.id] = (ni[p.id] || 0) + q;
       else {
         const d = date(r.fecha, 'inventario_y_ordenes', i + 2); if (!d) return;
         if (!inHorizon(d)) return noteOutside('inventario_y_ordenes');
@@ -116,11 +122,13 @@ export function parseUpload(sheets, cfg) {
     const before = JSON.stringify([l.ritmo, l.turnos]);
     const ritmo = r.ritmo === null || r.ritmo === '' || r.ritmo === undefined ? null : parseNum(r.ritmo);
     if (r.ritmo != null && r.ritmo !== '' && ritmo == null) { errors.push(`Hoja ritmos_y_turnos, fila ${i + 2}: ritmo «${r.ritmo}» no válido`); return; }
+    const vr = validarValor('ritmo', ritmo); if (!vr.ok) { errors.push(`Hoja ritmos_y_turnos, fila ${i + 2}: ritmo «${r.ritmo}»: ${vr.motivo}`); return; }
     const turnos = [...l.turnos];
     for (const [k, d] of DIAS.entries()) {
       if (r[d] === null || r[d] === '' || r[d] === undefined) continue;
       const n = parseNum(r[d]);
       if (n == null || !Number.isInteger(n)) { errors.push(`Hoja ritmos_y_turnos, fila ${i + 2}: turnos del día ${d} «${r[d]}» no válidos`); return; }
+      const vt = validarValor('turnos', n); if (!vt.ok) { errors.push(`Hoja ritmos_y_turnos, fila ${i + 2}: turnos del día ${d} «${r[d]}»: ${vt.motivo}`); return; }
       turnos[k] = n;
     }
     l.ritmo = ritmo; l.turnos = turnos;
@@ -158,6 +166,9 @@ export function parseUpload(sheets, cfg) {
       delete c.editados[key];
     }
   }
+  // Segunda red: lo que la configuración resultante tenga de nuevo y no pase la validación (no se culpa al archivo por datos viejos).
+  const viejos = new Set(validarCfg(cfg));
+  for (const m of validarCfg(c)) if (!viejos.has(m)) errors.push(`Configuración resultante: ${m}`);
   if (missing.size) errors.unshift(`Productos que no existen (se omiten sus filas): ${[...missing].join(', ')}`);
   for (const [hoja, n] of Object.entries(outside))
     errors.unshift(`Hoja ${hoja}: ${n} fila${n > 1 ? 's' : ''} con fecha fuera de las ${cfg.nWeeks} semanas (${dshort(cfg.startDate)} al ${dshort(last)}); se omite${n > 1 ? 'n' : ''}.`);

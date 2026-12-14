@@ -129,6 +129,16 @@ La carga de Excel usa un formato propio (cuatro hojas: necesidad, inventario_y_o
 - **C.** La cuadrilla de cada línea se edita en Configuración: para ver la alerta de «una cuadrilla en dos líneas a la vez» basta poner el mismo nombre a Bloques y a Maíz (no se dejó así en el ejemplo porque la alerta saldría en todas las semanas y taparía la historia del guion). La promoción de S7 se recalibró de +35 % a +18 % para que la historia tenga salida; es un dato de ejemplo y así se dice en la demo.
 - **Pendiente de Ramo** (sección 5 del documento): D1 a D12.
 
+## Segunda revisión del 14 de diciembre
+
+- **P1.** `validarCambio` (permisos) llama a `validarCfg` y rechaza lo que el cambio introduce (se comparan los errores con los del estado anterior, para no culpar por datos viejos). El servidor lo hereda y responde 400. Antes la verificación estaba duplicada en el servidor.
+- **P2.** La carga valida cada fila de `ritmos_y_turnos` (turnos 0 a 6, ritmo mayor que cero) con hoja y fila, y corre `validarCfg` sobre el resultado. Con errores de fila no se puede aplicar.
+- **P3.** En la hoja de inventario, el inventario puede ser negativo; necesidad y órdenes no. La plantilla lleva una nota que lo explica. Prueba de ida y vuelta tras abrir una semana con rojo.
+- **P4.** `validarOp` cubre paradas y extensiones (horas de 0 a 24), ajustes de cantidad y stock objetivo.
+- **P5.** Las ventanas son diálogos modales: el foco entra, Tab no sale, Escape cancela y el foco vuelve al botón que las abrió. Cancelar el «¿Seguro?» devuelve la celda a su valor (probado en el recorrido de extremo a extremo).
+- **P6.** Pruebas nuevas: tres casos de la sección 6.6 y el festivo del lunes (`test/caso66.test.js`), validación en sus límites, ida y vuelta de la plantilla, estados del plan en el recorrido de extremo a extremo.
+- Lo que sigue abierto son las decisiones D1 a D12. La prueba de uso con una persona que no haya construido la herramienta sigue pendiente.
+
 ## Comportamientos a tener presentes
 - El saldo usa lo que **cabe**, no lo planificado (ejemplo del martes festivo: rojo desde el jueves).
 - Dentro de una ventana, las órdenes en curso se restan completas aunque entren más tarde que la necesidad del primer día (fórmula de 6.3); por eso puede verse un saldo negativo el día de la corrida si la orden llega después.

@@ -177,6 +177,18 @@ try {
   await pg.click('[data-tab="conf"]');
   ok((await pg.locator('body').innerText()).includes('Personal'), 'recargar conserva el historial');
 
+  // P5: ventanas con teclado y lector de pantalla; «?» con símbolo y texto; cancelar devuelve la celda
+  await pg.click('[data-tab="plan"]');
+  ok((await pg.locator('.chip.sinritmo, .chip.verde, .chip.rojo').first().innerText()).trim().length > 2, 'P5: los chips llevan símbolo y texto, no solo color');
+  await pg.click('[data-act="estado"]');
+  ok((await pg.locator('#modal [role="dialog"][aria-modal="true"]').count()) === 1, 'P5: la ventana es un diálogo modal');
+  ok(await pg.evaluate(() => document.activeElement?.closest('#modal') !== null), 'P5: el foco entra a la ventana');
+  for (let i = 0; i < 8; i++) await pg.keyboard.press('Tab');
+  ok(await pg.evaluate(() => document.activeElement?.closest('#modal') !== null), 'P5: Tab no se sale de la ventana');
+  await pg.keyboard.press('Escape');
+  ok((await pg.locator('#modal').isHidden()), 'P5: Escape cierra la ventana');
+  ok(await pg.evaluate(() => document.activeElement?.dataset?.act === 'estado'), 'P5: al cerrar, el foco vuelve al botón que la abrió');
+
   // Oficial: solo lectura
   await pg.click('[data-tab="plan"]');
   // A2: cada estado está amarrado a una acción

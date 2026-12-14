@@ -7,7 +7,6 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { validarCambio, sellar, puede, ROLES, filtrarParaUsuario, mezclarDePlanta } from '../src/permisos.js';
-import { validarCfg } from '../src/validacion.js';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json' };
@@ -88,10 +87,8 @@ export function crearServidor({ dataDir, raiz = path.join(AQUI, '..'), adminClav
       if (b.rev !== est.rev) return json(res, 409, { error: 'Otra persona cambió el plan mientras trabajabas.', ...vista(u, est) });
       const porPlanta = u.rol === 'planta' && est.estado;
       const v = validarCambio(u, porPlanta ? filtrarParaUsuario(u, est.estado) : est.estado, b.estado);
-      if (!v.ok) { auditar({ evento: 'cambio_rechazado', usuario: u.usuario, motivo: v.motivo }); return json(res, 403, { error: v.motivo }); }
+      if (!v.ok) { auditar({ evento: v.invalido ? 'cambio_invalido' : 'cambio_rechazado', usuario: u.usuario, motivo: v.motivo }); return json(res, v.invalido ? 400 : 403, { error: v.motivo }); }
       const nuevo = porPlanta ? mezclarDePlanta(est.estado, b.estado) : b.estado;
-      const malos = validarCfg(nuevo?.cfg);
-      if (malos.length) { auditar({ evento: 'cambio_invalido', usuario: u.usuario, motivo: malos[0] }); return json(res, 400, { error: `Valores no válidos: ${malos.slice(0, 5).join(' · ')}` }); }
       const sellado = sellar(u, est.estado, nuevo);
       est = { rev: est.rev + 1, estado: sellado, por: u.nombre, cuando: new Date().toISOString() };
       escribir(fE, est);
