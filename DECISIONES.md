@@ -94,6 +94,10 @@ Hay dos modos. **Local** (`npm start`, o el artefacto publicado): un solo usuari
 
 **Límites conocidos:** un solo proceso; las sesiones se pierden al reiniciar; el estado se guarda como un documento entero (sin fusión fina); el servidor escucha en HTTP, así que en uso real debe ir detrás de un proxy con HTTPS. Falta decidir dónde se aloja.
 
+## Archivos de ejemplo (mientras no haya formato real de Ramo)
+
+La carga de Excel usa un formato propio (cuatro hojas: necesidad, inventario_y_ordenes, ritmos_y_turnos, calendario). Los archivos de `ejemplos/` se generan desde los datos modelados para mostrar que la carga funciona. Cuando Ramo confirme que la lógica les sirve y entregue datos reales, se adapta el lector a su formato (RF-02).
+
 ## Comportamientos a tener presentes
 - El saldo usa lo que **cabe**, no lo planificado (ejemplo del martes festivo: rojo desde el jueves).
 - Dentro de una ventana, las órdenes en curso se restan completas aunque entren más tarde que la necesidad del primer día (fórmula de 6.3); por eso puede verse un saldo negativo el día de la corrida si la orden llega después.
