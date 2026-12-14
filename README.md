@@ -15,6 +15,7 @@ npm test         # pruebas del motor de cálculo (Node 20+)
 - `src/app.js` — pantallas y eventos.
 - `src/versiones.js`, `src/confirmacion.js` — versiones oficiales y confirmación de plantas.
 - `ejemplos/` — archivos Excel con los datos modelados de la demo (`ramo_datos_modelados.xlsx` reproduce la demo sin cambios; `ramo_datos_con_cambios.xlsx` trae una demanda, un inventario, una orden y un calendario distintos para ver el resumen de diferencias). Se regeneran con `node scripts/generar-ejemplos.mjs`.
+- `test/sap.test.js` — salida a SAP (formato provisional).
 - `test/horizonte.test.js`, `test/reporte.test.js` — horizonte móvil y resumen para la reunión.
 - `test/ejemplos.test.js` — comprueba que esos archivos cargan bien.
 - `test/permisos.test.js`, `test/servidor.test.js` — roles y servidor (login, permisos, conflictos, auditoría).

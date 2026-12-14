@@ -2,6 +2,7 @@ import { compute, applyOps, repeatOps, describeOp, weekSummary, alerts, stockVal
 import { buildExample, weekPattern } from './data.js';
 import { parseUpload, parseDate } from './upload.js';
 import { datosReunion, htmlReunion } from './reporte.js';
+import { generarSalida } from './sap.js';
 import { puede, ROLES, COMPARTIDO, OPS_DATOS } from './permisos.js';
 import { hayServidor, llamar, guardarToken, hayToken } from './servidor.js';
 import { crearOficial, siguienteNumero, compararVersiones, etiqueta } from './versiones.js';
@@ -308,8 +309,9 @@ function modalOficial() {
 function modalVersiones() {
   const lista = [...S.oficiales].reverse();
   const opts = (sel) => [...lista.map((o) => `<option value="${o.id}">${etiqueta(o)} · ${esc(o.when)}</option>`), '<option value="trabajo">Plan en trabajo (vigente)</option>'].map((x, i, a) => (i === sel ? x.replace('<option', '<option selected') : x)).join('');
-  openModal(`<h2>Versiones oficiales</h2>${lista.length ? `<table><thead><tr><th>Versión</th><th>Cuándo</th><th>Nota</th><th>Semanas en rojo</th></tr></thead><tbody>${lista.map((o) => `<tr><td><b>${etiqueta(o)}</b></td><td>${esc(o.when)}</td><td style="white-space:normal;text-align:left">${esc(o.nota)}</td><td>${o.rojas.length ? o.rojas.map((w) => 'S' + (w + 1)).join(', ') : 'ninguna'}</td></tr>`).join('')}</tbody></table>
+  openModal(`<h2>Versiones oficiales</h2>${lista.length ? `<table><thead><tr><th>Versión</th><th>Cuándo</th><th>Nota</th><th>Semanas en rojo</th><th>SAP</th></tr></thead><tbody>${lista.map((o) => `<tr><td><b>${etiqueta(o)}</b></td><td>${esc(o.when)}</td><td style="white-space:normal;text-align:left">${esc(o.nota)}</td><td>${o.rojas.length ? o.rojas.map((w) => 'S' + (w + 1)).join(', ') : 'ninguna'}</td><td><button data-sap="${o.id}">Salida a SAP</button></td></tr>`).join('')}</tbody></table>
     <h3 style="margin-top:14px">Comparar</h3><div style="display:flex;gap:8px;align-items:center"><select id="v-a">${opts(1)}</select><span>contra</span><select id="v-b">${opts(lista.length)}</select><button id="v-go">Comparar</button></div><div id="v-out"></div>` : '<p class="muted">Todavía no hay versiones oficiales. Se crea una al pasar el plan a «Oficial».</p>'}`, null, undefined, true);
+  document.querySelectorAll('[data-sap]').forEach((b) => (b.onclick = () => modalSap(b.dataset.sap)));
   const go = $('#v-go'); if (!go) return;
   const pick = (id) => (id === 'trabajo' ? { cfg: S.cfg } : S.oficiales.find((o) => o.id === id));
   go.onclick = () => {
@@ -318,6 +320,25 @@ function modalVersiones() {
     const sem = (r) => (r.length ? r.map((w) => 'S' + (w + 1)).join(', ') : 'ninguna');
     $('#v-out').innerHTML = `<p class="small" style="margin-top:10px">Semanas en rojo: antes <b>${sem(c.rojasA)}</b> · después <b>${sem(c.rojasB)}</b>.${c.mismoHorizonte ? '' : ` Los horizontes no coinciden: solo se comparan las fechas del ${dshort(c.desde)} al ${dshort(c.hasta)}.`}</p>${tabla('Plan final que cambió', c.plan)}${tabla('Necesidad que cambió', c.need)}`;
   };
+}
+
+// Salida a SAP (RF-13): archivos por planta de una versión oficial. Formato provisional, hasta que Ramo defina el suyo.
+async function modalSap(id) {
+  if (sinPermiso('plan')) return;
+  const i = S.oficiales.findIndex((o) => o.id === id), o = S.oficiales[i], previa = i > 0 ? S.oficiales[i - 1] : null;
+  if (!o) return;
+  const sal = await generarSalida(o, previa, addDays), todos = [...sal.archivos, sal.manifiesto];
+  const huellas = sal.archivos.map((a) => `${a.planta}=${a.sha256.slice(0, 12)}`).join(', ');
+  const que = `Salida a SAP de ${etiqueta(o)}${previa ? ` frente a v${previa.n}` : ''}: ${sal.resumen.crear} por crear, ${sal.resumen.borrar} por borrar. Huellas: ${huellas}`;
+  if (S.history[0]?.what !== que) { S.history.unshift({ when: now(), who: 'Producción', what: que, causa: 'Salida a SAP' }); save(); }
+  openModal(`<h2>Salida a SAP · ${etiqueta(o)}</h2>
+    <p class="small"><b>Formato provisional.</b> Lo definió esta demo mientras Ramo no entregue el suyo; los códigos son internos. ${previa ? `Incluye el borrado de las órdenes de la v${previa.n} que cambian.` : 'Es la primera versión: solo hay órdenes por crear.'}</p>
+    <table><thead><tr><th>Archivo</th><th>Por crear</th><th>Por borrar</th><th>Huella SHA-256</th><th></th></tr></thead><tbody>${todos.map((a, k) => `<tr><td style="text-align:left">${esc(a.nombre)}</td><td>${a.crear ?? '—'}</td><td>${a.borrar ?? '—'}</td><td class="small" title="${a.sha256}">${a.sha256.slice(0, 16)}…</td><td><button data-sapf="${k}">Descargar</button></td></tr>`).join('')}</tbody></table>
+    <p class="small muted">Queda registrado en el historial con las huellas. Para comprobar un archivo: su SHA-256 debe coincidir con el del manifiesto.</p>
+    <button id="sap-todos">Descargar todos</button>`, null);
+  const bajar = (a) => { const l = document.createElement('a'); l.href = URL.createObjectURL(new Blob([a.contenido], { type: a.nombre.endsWith('.json') ? 'application/json' : 'text/csv;charset=utf-8' })); l.download = a.nombre; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 5000); };
+  document.querySelectorAll('[data-sapf]').forEach((b) => (b.onclick = () => bajar(todos[+b.dataset.sapf])));
+  $('#sap-todos').onclick = () => todos.forEach((a, k) => setTimeout(() => bajar(a), k * 250));
 }
 
 // ---------------- Alternativas ----------------

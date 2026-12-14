@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { readFileSync, existsSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
+import { createHash } from 'node:crypto';
 import { join, extname, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { XLSX } from '../../scripts/generar-ejemplos.mjs';
@@ -130,6 +131,17 @@ try {
   ok((await pg.locator('#app').innerText()).includes('Oficial'), 'el plan pasa a Oficial (v1)');
   await pg.click('[data-tab="cap"]'); await pg.click('[data-turn]');
   ok(await pg.locator('#toast').isVisible(), 'en Oficial no se puede editar');
+
+  // RF-13: salida a SAP de la versión oficial; la huella mostrada coincide con la del archivo descargado
+  await pg.click('[data-tab="plan"]'); await pg.click('[data-act="versiones"]'); await pg.click('[data-sap]');
+  await pg.waitForSelector('[data-sapf]');
+  ok((await pg.locator('.modal, #modal, body').first().innerText()).includes('Formato provisional'), 'RF-13: avisa que el formato es provisional');
+  const hash = await pg.locator('[data-sapf]').first().evaluate((b) => b.closest('tr').querySelector('[title]').title);
+  const [dl3] = await Promise.all([pg.waitForEvent('download'), pg.locator('[data-sapf]').first().click()]);
+  const csv = readFileSync(await dl3.path());
+  ok(dl3.suggestedFilename().startsWith('SAP_') && createHash('sha256').update(csv).digest('hex') === hash, 'RF-13: la huella SHA-256 mostrada coincide con el archivo descargado');
+  await pg.click('#m-cancel'); await pg.click('[data-tab="conf"]');
+  ok((await pg.locator('body').innerText()).includes('Salida a SAP de v1'), 'RF-13: la salida queda en el historial');
 } catch (e) { fallos++; console.error('Excepción:', e.message.split('\n')[0]); }
 
 ok(errs.length === 0, 'sin errores de consola' + (errs.length ? ': ' + errs.join(' | ') : ''));
