@@ -9,12 +9,12 @@ const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
 
 test('Contraste: los pares texto/fondo cumplen 4,5:1 (WCAG AA)', () => {
   const pares = [
-    ['humo', 'hueso'], ['humo', 'papel'], ['grafito', 'hueso'], ['grafito', 'papel'], ['ok', 'verde-tenue'], ['warn', 'warnbg'],
-    ['vino', 'vino-tenue'], ['vino', 'papel'], ['gray', 'graybg'], ['pino', 'papel'], ['pino', 'hueso'], ['pizarra', 'papel'], ['pizarra', 'brand2'],
-    ['hueso', 'pino'], ['sobre-pino-aprox', 'pino'], ['laton', 'pino'], ['laton-tenue', 'grafito'], ['hueso', 'grafito'], ['grafito', 'laton'],
-    ['#ffffff', 'vino'], ['#2B0A0F', '#D99AA1'], ['grafito', 'laton-tenue'], ['hueso', 'pino2'], ['laton', 'grafito'],
+    ['humo', 'celadon'], ['humo', 'hoja2'], ['humo', 'hoja'], ['tinta', 'celadon'], ['tinta', 'hoja2'], ['ok', 'musgo-tenue'], ['warn', 'warnbg'],
+    ['bad', 'senal-tenue'], ['bad', 'hoja2'], ['gray', 'graybg'], ['tinta', 'senal'], ['tinta', 'ambar'], ['tinta', 'ambar-tenue'],
+    ['celadon', 'tinta'], ['ambar', 'tinta'], ['hoja2', 'tinta'], ['senal', 'tinta'], ['azul', 'hoja2'], ['azul', 'brand2'],
+    ['#ffffff', '#B3261A'], ['#2B0804', '#EE9A8E'], ['sobre-tinta-aprox', 'tinta']
   ];
-  const c = (x) => (x === 'sobre-pino-aprox' ? '#C9CBC1' : x.startsWith('#') ? x : v(x));
+  const c = (x) => (x === 'sobre-tinta-aprox' ? '#B7C5BB' : x.startsWith('#') ? x : v(x));
   for (const [t, f] of pares) assert.ok(ratio(c(t), c(f)) >= 4.5, `${t} sobre ${f}: ${ratio(c(t), c(f)).toFixed(2)}`);
 });
 
