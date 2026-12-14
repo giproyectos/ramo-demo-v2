@@ -71,6 +71,11 @@ test('A3: el servidor rechaza con 400 valores imposibles (negativos, texto, enor
     ['ritmo «abc»', (e) => { e.cfg.lines.bloques.ritmo = 'abc'; }],
     ['ritmo cero', (e) => { e.cfg.lines.bloques.ritmo = 0; }],
     ['turnos fraccionarios', (e) => { e.cfg.lines.bloques.turnos[0] = 1.5; }],
+    ['inventario de 1e12', (e) => { e.cfg.inventory.bloque = 1e12; }],
+    ['9 turnos', (e) => { e.cfg.lines.bloques.turnos[0] = 9; }],
+    ['horas de parada −3', (e) => { e.cfg.calendar.push({ date: '2026-12-08', line: 'bloques', tipo: 'parada', horas: -3 }); }],
+    ['extensión de 30 horas', (e) => { e.cfg.calendar.push({ date: '2026-12-08', line: 'bloques', tipo: 'extension', horas: 30 }); }],
+    ['cobertura de 400 días', (e) => { e.cfg.stock.bloque = { default: { metodo: 'cobertura', diasCobertura: 400 } }; }],
   ];
   for (const [nombre, f] of casos) {
     const e = clone(cur.estado); f(e);

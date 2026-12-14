@@ -1,4 +1,4 @@
-import { compute, applyOps, repeatOps, describeOp, weekSummary, alerts, stockValue, addDays, wd, scheduleSet, rollWeek, reencuadrar, alternativas, familiasConRojo, ALT_TIPOS, DIAS, DIAS_LARGO, FLUJO_NOMBRE, fmt, costosDe, COSTOS } from './engine.js';
+import { compute, applyOps, repeatOps, describeOp, weekSummary, alerts, stockValue, addDays, wd, scheduleSet, rollWeek, reencuadrar, alternativas, familiasConRojo, sinCubrirPorProducto, ALT_TIPOS, DIAS, DIAS_LARGO, FLUJO_NOMBRE, fmt, costosDe, COSTOS } from './engine.js';
 import { buildExample, weekPattern } from './data.js';
 import { parseUpload, parseDate } from './upload.js';
 import { datosReunion, htmlReunion } from './reporte.js';
@@ -84,6 +84,18 @@ const ed = (k) => (cfg.editados?.[k] ? ' class="editado" title="Editado a mano; 
 
 function toast(m) { const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => (t.hidden = true), 2600); }
 const LOCK_MSG = 'Semana oficial: solo lectura. Crea una nueva versión para cambiarla.';
+// Con la semana oficial nada se escribe: los campos se deshabilitan y un texto fijo explica por qué.
+const SIEMPRE_ACTIVOS = '[data-fam],[data-flujo],[data-seq],[data-confirmante],[data-tab]';
+function bloquearCampos() {
+  document.querySelectorAll('#app .layout input,#app .layout select,#app .layout textarea,#app .plan input,#app .plan select,#app table input,#app table select,#app .side input,#app .side select,#app .side textarea,#app [data-cfg],#app [data-netted]').forEach((el) => {
+    if (el.matches(SIEMPRE_ACTIVOS)) return;
+    el.disabled = true; el.classList.add('bloqueado');
+  });
+}
+function avisoOficial() {
+  const n = verActual();
+  return `<div class="oficial-aviso" role="status"><b>Semana oficial v${n} — solo lectura.</b> Crea una nueva versión para cambiarla. ${puedeCap('plan') ? '<button data-act="nueva-version">Crear nueva versión</button>' : ''}</div>`;
+}
 function blocked(cap = 'plan') { if (sinPermiso(cap)) return true; if (!locked()) return false; toast(LOCK_MSG); return true; }
 function pushOp(op) {
   S.prev = null;
@@ -115,9 +127,11 @@ function render() {
 
     </div>
   </div>
+  ${locked() && S.tab !== 'plantas' ? avisoOficial() : ''}
   ${S.tab === 'plan' || S.tab === 'cap' ? titular() : ''}
   ${S.tab === 'plan' ? planView() : S.tab === 'cap' ? capView(sm) : S.tab === 'datos' ? datosView() : S.tab === 'plantas' ? plantasView() : confView()}
   ${S.tab !== 'conf' && S.tab !== 'plantas' && (puedeCap('plan') || puedeCap('datos')) ? draftBar() : ''}`;
+  if (locked() && S.tab !== 'plantas') bloquearCampos();
   document.querySelectorAll('#app .scroll').forEach((e, i) => { if (guardado[i]) { e.scrollLeft = guardado[i][0]; e.scrollTop = guardado[i][1]; } });
   window.scrollTo(ventana[0], ventana[1]);
   bind();
@@ -201,8 +215,7 @@ function planView() {
       <b title="Número de la versión del plan de la semana del ${dshort(cfg.startDate)}">Plan v${verActual()}</b>
       <div class="estado"><span class="on" tabindex="0" title="${esc(ESTADOS.map((e, i) => `${i === S.estado ? '▶ ' : ''}${e}: ${EFECTO_ESTADO[i]}`).join('\n'))}">Estado: ${ESTADOS[S.estado]} ⓘ</span>
         <button data-act="estado" ${S.estado >= 3 ? 'disabled' : ''}>${S.estado >= 3 ? 'Oficial' : S.estado === 1 ? 'Revisar ajustes de Distribución' : 'Pasar a «' + ESTADOS[S.estado + 1] + '»'}</button>
-        ${S.estado === 1 || S.estado === 2 ? '<button data-act="estado-atras" title="Devolver el plan al estado anterior, dejando la causa en el historial">‹ Devolver</button>' : ''}
-        ${locked() ? '<button data-act="nueva-version">Crear nueva versión</button>' : ''}</div>
+        ${S.estado === 1 || S.estado === 2 ? '<button data-act="estado-atras" title="Devolver el plan al estado anterior, dejando la causa en el historial">‹ Devolver</button>' : ''}</div>
       <span class="sp"></span>
       <button data-act="versiones">Versiones oficiales (${S.oficiales.length})</button><button data-act="load">Cargar archivo</button><button data-act="export-plan">Exportar plan</button></div>
     <div class="layout"><div class="card scroll plan"><table><thead><tr><th>Producto · cantidad a producir</th>${W.map((w) => {
@@ -351,10 +364,18 @@ function copiaEnviada(nota) {
   const c = clone(S.cfg);
   return { when: now(), autor: autor(), nota, cfg: c, plan: planMatriz(c), rojas: semanasRojas(compute(c)), fuente: S.source };
 }
+// Aviso (no bloquea) de las semanas en rojo y las unidades que no caben; lo usan el envío a Distribución y el paso a Oficial.
+function avisoRojas(verbo) {
+  const rojas = semanasRojas(res); if (!rojas.length) return '';
+  const det = rojas.map((w) => {
+    const q = sinCubrirPorProducto(res, w);
+    return `S${w + 1}${q.length ? ` (sin cubrir: ${q.map((x) => `${esc(x.nombre)} ${N(x.qty)} ${esc(x.unidad)}`).join(', ')})` : ''}`;
+  });
+  return `<p class="small"><b>Ojo:</b> el plan que ${verbo} tiene semanas en rojo: ${det.join('; ')}.</p>`;
+}
 function modalEnviar() {
-  const rojas = semanasRojas(res);
   modalForm('Enviar el plan a Distribución', `<p class="small">Se guarda una copia de lo que sale hoy (${dshort(S.cfg.startDate)}, ${cfg.nWeeks} semanas). Cuando Distribución lo devuelva, la app te muestra qué cambió frente a esta copia.</p>
-    ${rojas.length ? `<p class="small"><b>Ojo:</b> el plan que envías tiene semanas en rojo (${rojas.map((w) => 'S' + (w + 1)).join(', ')}).</p>` : ''}
+    ${avisoRojas('envías')}
     <label>Nota para Distribución (opcional)</label><input id="f-nota" placeholder="Ej. La semana 7 no cabe; propongo extender horas">
     <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="f-exp" checked style="width:auto"> Descargar el archivo para Distribución ahora</label>`, () => {
     const nota = $('#f-nota').value.trim(), exportar = $('#f-exp').checked;
@@ -400,6 +421,7 @@ function modalAtras() {
 function modalOficial() {
   const n = siguienteNumero(S.oficiales, S.cfg.startDate);
   modalForm(`Pasar el plan a Oficial (v${n})`, `<p class="small">Se guarda una copia numerada e inmutable del plan de la semana del <b>${dshort(S.cfg.startDate)}</b>. Después solo se puede leer: para cambiarlo se crea una nueva versión (v${n + 1}) y la oficial queda para comparar.</p>
+    ${avisoRojas('vas a dejar como oficial')}
     <label>Nota (opcional)</label><input id="f-nota" placeholder="Ej. Acordado en la reunión del jueves">`, () => {
     const o = crearOficial({ cfg: S.cfg, oficiales: S.oficiales, nota: $('#f-nota').value.trim(), cuando: now(), fuente: S.source });
     S.oficiales.push(o); S.estado = 3;
@@ -869,6 +891,9 @@ function openModal(html, onOk, okLabel = 'Aceptar', wide) {
   m.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="m-titulo" ${wide ? 'style="min-width:640px"' : ''}>${html}<div class="err" id="m-err"></div><div class="acts"><button id="m-cancel">${onOk ? 'Cancelar' : 'Cerrar'}</button>${onOk ? `<button class="primary" id="m-ok">${okLabel}</button>` : ''}</div></div>`;
   m.querySelector('h2')?.setAttribute('id', 'm-titulo'); $('#m-err').setAttribute('role', 'alert');
   $('#m-cancel').onclick = closeModal;
+  // El mensaje de error se borra en cuanto la persona corrige el campo (elige causa, vigencia, escribe…).
+  const limpiarErr = () => { const e = $('#m-err'); if (e) e.textContent = ''; };
+  m.onchange = limpiarErr; m.oninput = limpiarErr;
   // Teclado: el foco entra al primer campo, Tab no sale de la ventana y Escape la cierra (como Cancelar).
   m.onkeydown = (e) => {
     if (e.key === 'Escape') { e.preventDefault(); $('#m-cancel').click(); return; }
@@ -881,7 +906,7 @@ function openModal(html, onOk, okLabel = 'Aceptar', wide) {
   queueMicrotask(() => (m.querySelector('input:not([type=file]),select') || $('#m-ok') || $('#m-cancel'))?.focus());
   if (onOk) $('#m-ok').onclick = () => { const err = onOk(); if (err) $('#m-err').textContent = err; else { closeModal(); render(); } };
 }
-const closeModal = () => { const m = $('#modal'), v = m._volverA; m.hidden = true; m.innerHTML = ''; m.onkeydown = null; m._volverA = null; if (v && v.isConnected) v.focus(); };
+const closeModal = () => { const m = $('#modal'), v = m._volverA; m.hidden = true; m.innerHTML = ''; m.onkeydown = null; m.onchange = null; m.oninput = null; m._volverA = null; if (v && v.isConnected) v.focus(); };
 const modalForm = (title, fields, onOk, okLabel) => openModal(`<h2>${title}</h2>${fields}`, onOk, okLabel);
 
 function modalSeqChange() {
@@ -1083,7 +1108,13 @@ async function empujar() {
     toast(`${r.json.por} cambió el plan mientras trabajabas. Se cargó su versión${guardado.length ? '; ' + guardado.join(' y ') : ''}.`); render();
   }
   else if (r.status === 401) pantallaLogin('Tu sesión venció. Entra de nuevo.');
-  else if (r.status === 403) { toast(r.json.error); const g = await llamar('GET', 'api/estado'); if (g.status === 200 && g.json.estado) { USO.rev = g.json.rev; adoptar(g.json.estado); } render(); }
+  else if (r.status === 403 || r.status === 400) {
+    // Rechazo del servidor: se vuelve al plan vigente del servidor, el borrador (S.ops) no se toca, y el motivo se muestra en una ventana.
+    const g = await llamar('GET', 'api/estado'); if (g.status === 200 && g.json.estado) { USO.rev = g.json.rev; adoptar(g.json.estado); }
+    render();
+    if (r.status === 400) openModal(`<h2>El servidor no aceptó el cambio</h2><p class="small">${esc(r.json?.error || 'Valores no válidos.')}</p><p class="small muted">Se volvió al plan vigente del servidor. Tu borrador de cambios sigue donde estaba${S.ops.length ? ` (${S.ops.length} sin aplicar)` : ''}.</p>`, null);
+    else toast(r.json.error);
+  }
   else toast(r.json?.error || 'No se pudo guardar en el servidor.');
 }
 async function sondear() {

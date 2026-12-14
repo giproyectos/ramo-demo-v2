@@ -319,3 +319,18 @@ details.corrida{margin-bottom:8px;border-bottom:1px solid var(--filete);padding-
 .grid td{min-width:100px}
 @media (max-width:900px){#app:has(.top)>.draft{margin-left:0}}
 .titular.sin{border-top-color:var(--humo)}.titular.sin .num{color:var(--humo)}.titular.sin .lamp{background:var(--humo)}
+
+/* Semana oficial: campos atenuados y aviso fijo */
+.oficial-aviso{margin-top:26px;margin-right:28px;margin-left:calc(var(--rail) + 28px)!important;padding:10px 16px;background:var(--ambar-tenue,#FBEFCB);border-left:6px solid var(--ambar);color:var(--tinta);font-size:15px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.oficial-aviso+.titular{margin-top:12px}
+input.bloqueado,select.bloqueado,textarea.bloqueado{opacity:.55;cursor:not-allowed;background:transparent}
+
+/* Pantallas angostas: una sola columna, la tabla se desplaza hacia el lado y el borrador deja de tapar el contenido */
+@media (max-width:900px){
+  .layout{grid-template-columns:minmax(0,1fr);padding:0 12px 24px;gap:16px}
+  .layout .plan,.layout .card.scroll{max-width:100%;overflow-x:auto}
+  .layout .plan table{min-width:640px}
+  .draft{position:static;flex-wrap:wrap;padding:10px 12px}
+  .oficial-aviso{margin-left:12px!important;margin-right:12px}
+  #app .bar{flex-wrap:wrap}
+}

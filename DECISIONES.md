@@ -143,3 +143,13 @@ La carga de Excel usa un formato propio (cuatro hojas: necesidad, inventario_y_o
 - El saldo usa lo que **cabe**, no lo planificado (ejemplo del martes festivo: rojo desde el jueves).
 - Dentro de una ventana, las órdenes en curso se restan completas aunque entren más tarde que la necesidad del primer día (fórmula de 6.3); por eso puede verse un saldo negativo el día de la corrida si la orden llega después.
 - Los cambios aplicados con vigencia de varios meses repiten movimientos de secuencia, turnos y paradas semana a semana; los ajustes de cantidad solo valen para la semana.
+
+## Pendientes de interfaz y servidor (14 de diciembre, tercera revisión)
+
+- **Error «Elige la causa»:** el mensaje de cualquier ventana se borra en cuanto la persona cambia o escribe un campo.
+- **Oficial con semanas en rojo:** el paso a Oficial muestra el mismo aviso que el envío a Distribución (semanas en rojo y unidades sin cubrir por producto). Solo informa, no bloquea.
+- **Semana oficial:** campos deshabilitados y atenuados en Plan, Capacidad, Datos y Configuración (la pestaña de confirmación de plantas sigue activa), más un aviso fijo «Semana oficial vN — solo lectura» con el botón «Crear nueva versión». El toast queda solo como respaldo.
+- **Rechazo 400 del servidor:** el cliente vuelve a leer el plan vigente, conserva el borrador y muestra el motivo en una ventana (antes solo un toast).
+- **Servidor:** pruebas directas al endpoint con inventario de 1e12, 9 turnos, horas de parada −3, extensión de 30 h y cobertura de 400 días; todas dan 400 (se suman a las que ya existían).
+- **Pantallas angostas:** una sola columna, la tabla del plan se desplaza hacia el lado y la barra de borrador deja de tapar el contenido (antes una regla posterior anulaba la columna única).
+- **Umbral del aviso de valor raro (1.4):** sin respuesta de Ramo, se deja «más de ×10» (un valor exactamente ×10 no avisa).
