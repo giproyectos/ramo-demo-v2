@@ -5,8 +5,10 @@ import { datosReunion, htmlReunion } from './reporte.js';
 import { generarSalida } from './sap.js';
 import { agruparAlertas, rangoDias } from './alertas.js';
 import { puede, ROLES, COMPARTIDO, OPS_DATOS } from './permisos.js';
+import { leerNumero, validarValor, validarOp, plausibilidad } from './validacion.js';
 import { hayServidor, llamar, guardarToken, hayToken } from './servidor.js';
-import { crearOficial, siguienteNumero, compararVersiones, etiqueta } from './versiones.js';
+import { hojasPlan } from './exportar.js';
+import { crearOficial, siguienteNumero, compararVersiones, etiqueta, planMatriz, semanasRojas } from './versiones.js';
 import { planCerrado, listaPlantas, confirmar, alertasConfirmacion, filasPorPlanta, plantaDe, planeadoSemana } from './confirmacion.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -22,7 +24,7 @@ const CAUSAS = ['Empaque', 'Personal', 'Equipo', 'Calidad', 'Limpieza', 'Foco de
 const base0 = buildExample();
 const KEY = 'ramo-demo-v2';
 const clone = (o) => JSON.parse(JSON.stringify(o));
-const SAVED = ['oficiales', 'confirmaciones', 'confirmante', 'flujo', 'cfg', 'ops', 'redo', 'week', 'tab', 'familia', 'estado', 'sequences', 'seqName', 'scenarios', 'history', 'versions', 'source'];
+const SAVED = ['oficiales', 'confirmaciones', 'confirmante', 'flujo', 'cfg', 'ops', 'redo', 'week', 'tab', 'familia', 'estado', 'enviado', 'sequences', 'seqName', 'scenarios', 'history', 'versions', 'source'];
 function loadSaved() {
   try {
     const d = JSON.parse(localStorage.getItem(KEY) || 'null');
@@ -36,7 +38,7 @@ try {
 } catch {}
 const S = {
   cfg: base0, ops: [], redo: [], week: 0, tab: 'plan', sel: null, selPlan: null, expanded: new Set(),
-  familia: '', flujo: 'cedi', estado: 0, oficiales: [], confirmaciones: {}, confirmante: '', sequences: { 'Base (Ramo)': weekPattern(base0) }, seqName: 'Base (Ramo)',
+  familia: '', flujo: 'cedi', estado: 0, enviado: null, oficiales: [], confirmaciones: {}, confirmante: '', sequences: { 'Base (Ramo)': weekPattern(base0) }, seqName: 'Base (Ramo)',
   scenarios: [], history: [], versions: [], source: 'Datos de ejemplo',
   ...(loadSaved() || {}),
 };
@@ -55,6 +57,9 @@ function save() {
 // Modo local: un solo usuario con todos los permisos, guardado en este navegador.
 // Modo servidor: usuarios con rol, plan compartido y cambios firmados por el servidor.
 const USO = { modo: 'local', usuario: null, rev: 0, ultimo: '', lista: null };
+// Quién hace el cambio. Con servidor, el servidor lo firma con el nombre real. Sin servidor, cada persona escribe su nombre al entrar (una vez por sesión).
+const AUTOR_KEY = 'ramo.autor';
+const autor = () => { if (USO.modo === 'servidor' && USO.usuario) return USO.usuario.nombre; try { return sessionStorage.getItem(AUTOR_KEY) || 'Sin nombre'; } catch { return 'Sin nombre'; } };
 const puedeCap = (cap) => (USO.modo === 'local' ? cap !== 'usuarios' : !!USO.usuario && puede(USO.usuario.rol, cap));
 const compartido = () => Object.fromEntries(COMPARTIDO.map((k) => [k, S[k]]));
 function sinPermiso(cap) {
@@ -73,6 +78,7 @@ const locked = () => S.estado === 3;
 const abr = (n) => { const a = Math.abs(n); return a >= 1e6 ? (n / 1e6).toLocaleString('es-CO', { maximumFractionDigits: 1 }) + ' M' : a > 99999 ? Math.round(n / 1000).toLocaleString('es-CO') + ' mil' : N(n); };
 const NA = (n) => `<span title="${N(n)}">${abr(n)}</span>`;
 // Gravedad del exceso: 1 hasta 10 %, 2 de 10 a 50 %, 3 más de 50 %.
+const fnum = (n) => Number(n).toLocaleString('es-CO', { maximumFractionDigits: 2 });
 const sev = (exceso) => (exceso <= 1e-9 ? 0 : exceso <= 0.1 ? 1 : exceso <= 0.5 ? 2 : 3);
 const ed = (k) => (cfg.editados?.[k] ? ' class="editado" title="Editado a mano; se avisa si una carga lo va a pisar"' : '');
 
@@ -82,6 +88,7 @@ function blocked(cap = 'plan') { if (sinPermiso(cap)) return true; if (!locked()
 function pushOp(op) {
   S.prev = null;
   if (blocked(OPS_DATOS.includes(op.t) ? 'datos' : 'plan')) return;
+  const v = validarOp(op, cfg); if (!v.ok) { toast(v.motivo); return render(); }
   S.ops.push(op); S.redo = []; render();
 }
 
@@ -121,14 +128,18 @@ function render() {
 function titular() {
   const w = S.week, sm = weekSummary(res, w), ws = wStart(w), we = addDays(ws, 6);
   let prox = -1; for (let i = w + 1; i < cfg.nWeeks; i++) if (weekSummary(res, i).red) { prox = i; break; }
-  const fams = familiasConRojo(res, w), cuerpo = sm.red
-    ? `<span class="chip rojo">✗ No cabe</span> <b>${H1(sm.over)} h sobre la capacidad</b> · ${N(sm.unmet)} sin cubrir${fams.length ? ' · ' + esc(fams.join(', ')) : ''}`
-    : '<span class="chip verde">✓ Cabe</span> <b>0 h sobre la capacidad</b> · 0 sin cubrir';
+  const fams = familiasConRojo(res, w), avisoRitmo = sm.sinRitmo.length ? ` <span class="chip sinritmo">? Falta el ritmo de ${esc(sm.sinRitmo.join(', '))}</span>` : '';
+  const cuerpo = sm.estado === 'nocabe'
+    ? `<span class="chip rojo">✗ No cabe</span> <b>${H1(sm.over)} h sobre la capacidad</b> · ${N(sm.unmet)} sin cubrir${fams.length ? ' · ' + esc(fams.join(', ')) : ''}${avisoRitmo}`
+    : sm.estado === 'sincalcular'
+      ? `<span class="chip sinritmo">? No se puede calcular</span> <b>Falta el ritmo de ${esc(sm.sinRitmo.join(', ') || 'un producto')}</b> · su carga no cuenta, así que no se puede afirmar que cabe`
+      : '<span class="chip verde">✓ Cabe</span> <b>0 h sobre la capacidad</b> · 0 sin cubrir';
   let l2;
   if (prox >= 0) { const f = familiasConRojo(res, prox); l2 = `▲ Próxima semana que no cabe: <b>S${prox + 1}</b> (${dshort(wStart(prox))})${f.length ? ' · ' + esc(f.join(', ')) : ''} · ${N(weekSummary(res, prox).unmet)} sin cubrir <button data-week="${prox}">Ver S${prox + 1}</button>`; }
-  else l2 = sm.red ? 'Ninguna otra semana del horizonte tiene problema.' : `✓ Ninguna semana del horizonte (${cfg.nWeeks}) tiene problema.`;
+  else l2 = sm.estado !== 'cabe' ? 'Ninguna otra semana del horizonte tiene problema.' : `✓ Ninguna semana del horizonte (${cfg.nWeeks}) tiene problema.`;
+  const ultima = w === cfg.nWeeks - 1 ? '<div class="small muted">Esta es la última semana del horizonte: depende de datos que todavía no están cargados (necesidad, órdenes y cobertura más allá del borde), así que es la menos confiable.</div>' : '';
   const n = S.ops.length, l3 = `Corte ${dshort(cfg.corte)} · ${S.source === 'Datos de ejemplo' ? 'Datos de ejemplo' : esc(S.source)}${S.history[0] ? ' · última acción: ' + esc(S.history[0].when) : ''}${n ? ` · <b>${n} cambio${n > 1 ? 's' : ''} sin aplicar</b> <button data-tab="cap">Revisar</button>` : ''}`;
-  return `<div class="titular ${sm.red ? 'mal' : 'bien'}" role="status" aria-live="polite"><div class="num" aria-hidden="true"><small>Semana</small>S${w + 1}</div><div><b>Semana ${w + 1} · ${dshort(ws)} al ${dshort(we)}</b> ${cuerpo}</div><div class="small">${l2}</div><div class="small muted">${l3}</div></div>`;
+  return `<div class="titular ${sm.estado === 'nocabe' ? 'mal' : sm.estado === 'sincalcular' ? 'sin' : 'bien'}" role="status" aria-live="polite"><div class="num" aria-hidden="true"><small>Semana</small>S${w + 1}</div><div><b>Semana ${w + 1} · ${dshort(ws)} al ${dshort(we)}</b> ${cuerpo}</div><div class="small">${l2}</div><div class="small muted">${l3}</div>${ultima}</div>`;
 }
 
 function previewBar() {
@@ -189,13 +200,14 @@ function planView() {
       <label>Familia <select data-fam><option value="">todas</option>${families().map((f) => `<option ${S.familia === f ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select></label>
       <b title="Número de la versión del plan de la semana del ${dshort(cfg.startDate)}">Plan v${verActual()}</b>
       <div class="estado"><span class="on" tabindex="0" title="${esc(ESTADOS.map((e, i) => `${i === S.estado ? '▶ ' : ''}${e}: ${EFECTO_ESTADO[i]}`).join('\n'))}">Estado: ${ESTADOS[S.estado]} ⓘ</span>
-        <button data-act="estado" ${S.estado >= 3 ? 'disabled' : ''}>${S.estado >= 3 ? 'Oficial' : 'Pasar a «' + ESTADOS[S.estado + 1] + '»'}</button>
+        <button data-act="estado" ${S.estado >= 3 ? 'disabled' : ''}>${S.estado >= 3 ? 'Oficial' : S.estado === 1 ? 'Revisar ajustes de Distribución' : 'Pasar a «' + ESTADOS[S.estado + 1] + '»'}</button>
+        ${S.estado === 1 || S.estado === 2 ? '<button data-act="estado-atras" title="Devolver el plan al estado anterior, dejando la causa en el historial">‹ Devolver</button>' : ''}
         ${locked() ? '<button data-act="nueva-version">Crear nueva versión</button>' : ''}</div>
       <span class="sp"></span>
       <button data-act="versiones">Versiones oficiales (${S.oficiales.length})</button><button data-act="load">Cargar archivo</button><button data-act="export-plan">Exportar plan</button></div>
     <div class="layout"><div class="card scroll plan"><table><thead><tr><th>Producto · cantidad a producir</th>${W.map((w) => {
       const s = weekSummary(res, w);
-      return `<th class="${w === 0 ? 'cur' : ''}" style="text-align:center">S${w + 1}<br><small class="muted">${dshort(addDays(cfg.startDate, w * 7))}${w === 0 ? ' · actual' : ''}</small><br><button class="link small" data-gocap="${w}">${s.red ? '<span class="chip rojo">✗ no cabe</span>' : '<span class="chip verde">✓ cabe</span>'}</button></th>`;
+      return `<th class="${w === 0 ? 'cur' : ''}" style="text-align:center">S${w + 1}<br><small class="muted">${dshort(addDays(cfg.startDate, w * 7))}${w === 0 ? ' · actual' : ''}</small><br><button class="link small" data-gocap="${w}">${s.estado === 'nocabe' ? '<span class="chip rojo">✗ no cabe</span>' : s.estado === 'sincalcular' ? '<span class="chip sinritmo">? sin calcular</span>' : '<span class="chip verde">✓ cabe</span>'}</button></th>`;
     }).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
     <div class="side">${sel || `<div class="card"><h3>Detalle</h3><p class="muted">Haz clic en una cantidad para ver de dónde sale, ajustarla o cambiar el stock objetivo.</p></div>`}
     ${changesCard()}</div></div>`;
@@ -252,7 +264,7 @@ function sugerirRecorte(p, a) {
 // ---------------- Capacidad y programación ----------------
 function capView(sm) {
   const w = S.week, a = w * 7, days = Array.from({ length: 7 }, (_, i) => addDays(wStart(), i));
-  const strip = Array.from({ length: cfg.nWeeks }, (_, i) => { const x = weekSummary(res, i), g = x.red ? Math.max(1, sev(x.av ? x.over / x.av : 1)) : 0; return `<button data-week="${i}" class="${x.red ? 'rojo sev' + g : 'verde'} ${i === w ? 'cur' : ''}" title="S${i + 1} · ${dshort(addDays(cfg.startDate, i * 7))} · ${x.red ? 'No cabe' : 'Cabe'}" aria-label="Semana ${i + 1}: ${x.red ? 'no cabe' : 'cabe'}">${x.red ? '✗' : '✓'} ${i + 1}</button>`; }).join('');
+  const strip = Array.from({ length: cfg.nWeeks }, (_, i) => { const x = weekSummary(res, i), g = x.red ? Math.max(1, sev(x.av ? x.over / x.av : 1)) : 0; const nom = x.estado === 'nocabe' ? 'No cabe' : x.estado === 'sincalcular' ? 'No se puede calcular' : 'Cabe', sim = x.estado === 'nocabe' ? '✗' : x.estado === 'sincalcular' ? '?' : '✓'; return `<button data-week="${i}" class="${x.red ? 'rojo sev' + g : x.estado === 'sincalcular' ? 'sinritmo' : 'verde'} ${i === w ? 'cur' : ''}" title="S${i + 1} · ${dshort(addDays(cfg.startDate, i * 7))} · ${nom}" aria-label="Semana ${i + 1}: ${nom.toLowerCase()}">${sim} ${i + 1}</button>`; }).join('');
   let body = '';
   for (const fam of families().filter((f) => !S.familia || f === S.familia)) {
     const ps = cfg.products.filter((p) => p.familia === fam), lid = ps[0].linea, line = cfg.lines[lid];
@@ -288,7 +300,7 @@ function capView(sm) {
       <button class="primary" data-act="parada">Parada o festivo</button>
       <span class="sp"></span><button class="primary" data-act="resumen">Resumen para la reunión</button>
       <details class="mas"><summary>Más ▾</summary><div><button data-act="seq-change">Cambiar secuencia</button><button data-act="seq-save">Guardar como secuencia</button><button data-act="export-plan">Exportar</button><button data-act="load">Cargar archivo</button></div></details></div>
-    <div class="strip">${cfg.nWeeks} semanas: ${strip} <span style="margin-left:8px"><span class="chip verde">✓ Cabe</span> <span class="chip rojo">✗ No cabe</span> <span class="muted">(más oscuro = más grave)</span></span></div>
+    <div class="strip">${cfg.nWeeks} semanas: ${strip} <span style="margin-left:8px"><span class="chip verde">✓ Cabe</span> <span class="chip rojo">✗ No cabe</span> <span class="chip sinritmo">? Sin calcular</span> <span class="muted">(más oscuro = más grave)</span></span></div>
     <div class="layout"><div class="card scroll"><table class="grid"><thead><tr><th>Familia / producto</th>${days.map((d, i) => `<th class="dh" draggable="true" data-dh="${d}">${DIAS[i]}<small>${dshort(d)}</small></th>`).join('')}<th>Semana</th></tr></thead><tbody>${body}</tbody></table></div>
     <div class="side"><div class="card"><h3>Alertas (${gr.length} ${gr.length === 1 ? 'causa' : 'causas'})</h3>${gr.length ? gr.map((g) => `<div class="alert ${g.tipo === 'sinritmo' ? 'warn' : ''}" data-alert="${g.indice}" tabindex="0"><b>▲ ${esc(g.titulo)}</b>${g.tipo === 'carga' ? `<br>${g.productos.length ? esc(g.productos.join(', ')) + ' · ' : ''}${N(g.unidades)} sin cubrir · ${H1(g.horas)} h sobre la capacidad<br><span class="small muted">${esc(rangoDias(g))}</span> <button data-alt-ir="${esc(g.familia)}">Ver alternativas</button>` : ''}</div>`).join('') : '<span class="ok">✓ Todo cabe esta semana.</span>'}</div>
       <div class="card"><h3>Detalle de la celda</h3>${detail}</div>${changesCard()}
@@ -332,22 +344,79 @@ function exportPlantas() {
 }
 
 // ---------------- Versiones oficiales ----------------
+
+// ---- Estados del plan amarrados a una acción (A2) ----
+// Enviar: guarda una copia del plan que sale, con fecha y autor, y ofrece el archivo para Distribución.
+function copiaEnviada(nota) {
+  const c = clone(S.cfg);
+  return { when: now(), autor: autor(), nota, cfg: c, plan: planMatriz(c), rojas: semanasRojas(compute(c)), fuente: S.source };
+}
+function modalEnviar() {
+  const rojas = semanasRojas(res);
+  modalForm('Enviar el plan a Distribución', `<p class="small">Se guarda una copia de lo que sale hoy (${dshort(S.cfg.startDate)}, ${cfg.nWeeks} semanas). Cuando Distribución lo devuelva, la app te muestra qué cambió frente a esta copia.</p>
+    ${rojas.length ? `<p class="small"><b>Ojo:</b> el plan que envías tiene semanas en rojo (${rojas.map((w) => 'S' + (w + 1)).join(', ')}).</p>` : ''}
+    <label>Nota para Distribución (opcional)</label><input id="f-nota" placeholder="Ej. La semana 7 no cabe; propongo extender horas">
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="f-exp" checked style="width:auto"> Descargar el archivo para Distribución ahora</label>`, () => {
+    const nota = $('#f-nota').value.trim(), exportar = $('#f-exp').checked;
+    S.enviado = copiaEnviada(nota); S.estado = 1;
+    S.history.unshift({ when: now(), who: autor(), what: `Plan enviado a Distribución${nota ? ': ' + nota : ''}`, causa: 'Estado del plan' });
+    if (exportar) exportPlan();
+    toast('Plan enviado a Distribución. Quedó una copia para comparar.');
+  }, 'Marcar como enviado');
+}
+// Lista de cambios del plan (por producto y día) entre lo enviado y lo que hay ahora.
+function cambiosFrenteAEnviado(cfgNueva) {
+  const e = S.enviado; if (!e) return null;
+  return compararVersiones({ cfg: e.cfg, plan: e.plan, rojas: e.rojas }, { cfg: cfgNueva });
+}
+function htmlCambiosPlan(cmp) {
+  if (!cmp) return '<p class="muted small">No hay una copia de lo que enviaste (el plan se marcó como enviado antes de que la app la guardara).</p>';
+  const fila = (x) => `<li>${esc(x.nombre)}, ${esc(x.dia)} ${dshort(x.date)}: ${N(x.a)} → <b>${N(x.b)}</b> (${x.diff > 0 ? '+' : ''}${N(x.diff)})</li>`;
+  return `<h3>Cambios frente a lo que enviaste · plan (${cmp.plan.length})</h3><ul>${cmp.plan.slice(0, 30).map(fila).join('') || '<li class="muted">El plan no cambió.</li>'}</ul>${cmp.plan.length > 30 ? `<div class="muted small">… y ${cmp.plan.length - 30} más</div>` : ''}
+    <h3>Necesidad que cambió (${cmp.need.length})</h3><ul>${cmp.need.slice(0, 30).map(fila).join('') || '<li class="muted">La necesidad no cambió.</li>'}</ul>${cmp.need.length > 30 ? `<div class="muted small">… y ${cmp.need.length - 30} más</div>` : ''}
+    <p class="small">Semanas en rojo: antes <b>${cmp.rojasA.map((w) => 'S' + (w + 1)).join(', ') || 'ninguna'}</b> · ahora <b>${cmp.rojasB.map((w) => 'S' + (w + 1)).join(', ') || 'ninguna'}</b>.</p>`;
+}
+function modalAjustes() {
+  const cmp = cambiosFrenteAEnviado(S.cfg), hay = cmp && (cmp.plan.length || cmp.need.length);
+  modalForm('Ajustes de Distribución', `<p class="small">Enviado por ${esc(S.enviado?.autor || '—')} · ${esc(S.enviado?.when || '')}. Para pasar a «Ajustado» hay que haber cargado lo que devolvió Distribución, o declarar que no cambió nada.</p>
+    ${htmlCambiosPlan(cmp)}
+    <label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="f-ok" style="width:auto;margin-top:3px"> ${hay ? 'Revisé estos cambios: así quedó el plan ajustado' : 'Distribución no cambió nada'}</label>
+    ${hay ? '' : '<p class="small muted">Si Distribución sí cambió algo, cierra esto y usa «Cargar archivo».</p>'}`, () => {
+    if (!$('#f-ok').checked) return 'Marca la casilla para confirmar.';
+    S.estado = 2;
+    S.history.unshift({ when: now(), who: autor(), what: hay ? `Plan ajustado con lo de Distribución: ${cmp.plan.length} cambios en el plan, ${cmp.need.length} en la necesidad` : 'Plan ajustado: Distribución no cambió nada', causa: 'Estado del plan' });
+  }, 'Pasar a «Ajustado»');
+}
+function modalAtras() {
+  const dest = S.estado - 1;
+  modalForm(`Devolver a «${ESTADOS[dest]}»`, `<p class="small">Hoy está en «${ESTADOS[S.estado]}». ${S.estado === 2 ? 'Úsalo si Distribución corrigió otra vez: vuelve a «Enviado» y se conserva la copia de lo enviado.' : 'Úsalo si el envío fue un error o hay que rehacer el plan.'} La causa queda en el historial.</p>
+    <label>Causa (obligatoria)</label><input id="f-causa" placeholder="Ej. Distribución corrigió la semana 7">`, () => {
+    const causa = $('#f-causa').value.trim(); if (!causa) return 'Escribe la causa.';
+    S.estado = dest;
+    S.history.unshift({ when: now(), who: autor(), what: `Plan devuelto a «${ESTADOS[dest]}»: ${causa}`, causa: 'Estado del plan' });
+    toast(`El plan volvió a «${ESTADOS[dest]}».`);
+  }, 'Devolver');
+}
 function modalOficial() {
   const n = siguienteNumero(S.oficiales, S.cfg.startDate);
   modalForm(`Pasar el plan a Oficial (v${n})`, `<p class="small">Se guarda una copia numerada e inmutable del plan de la semana del <b>${dshort(S.cfg.startDate)}</b>. Después solo se puede leer: para cambiarlo se crea una nueva versión (v${n + 1}) y la oficial queda para comparar.</p>
     <label>Nota (opcional)</label><input id="f-nota" placeholder="Ej. Acordado en la reunión del jueves">`, () => {
     const o = crearOficial({ cfg: S.cfg, oficiales: S.oficiales, nota: $('#f-nota').value.trim(), cuando: now(), fuente: S.source });
     S.oficiales.push(o); S.estado = 3;
-    S.history.unshift({ when: now(), who: 'Producción', what: `Plan oficial v${o.n} de la semana del ${dshort(o.weekStart)}${o.nota ? ': ' + o.nota : ''}`, causa: 'Versión oficial' });
+    S.history.unshift({ when: now(), who: autor(), what: `Plan oficial v${o.n} de la semana del ${dshort(o.weekStart)}${o.nota ? ': ' + o.nota : ''}`, causa: 'Versión oficial' });
     toast(`Plan oficial v${o.n} guardado`);
   }, 'Marcar como oficial');
 }
 function modalVersiones() {
   const lista = [...S.oficiales].reverse();
   const opts = (sel) => [...lista.map((o) => `<option value="${o.id}">${etiqueta(o)} · ${esc(o.when)}</option>`), '<option value="trabajo">Plan en trabajo (vigente)</option>'].map((x, i, a) => (i === sel ? x.replace('<option', '<option selected') : x)).join('');
-  openModal(`<h2>Versiones oficiales</h2>${lista.length ? `<table><thead><tr><th>Versión</th><th>Cuándo</th><th>Nota</th><th>Semanas en rojo</th><th>SAP</th></tr></thead><tbody>${lista.map((o) => `<tr><td><b>${etiqueta(o)}</b></td><td>${esc(o.when)}</td><td style="white-space:normal;text-align:left">${esc(o.nota)}</td><td>${o.rojas.length ? o.rojas.map((w) => 'S' + (w + 1)).join(', ') : 'ninguna'}</td><td><button data-sap="${o.id}">Salida a SAP</button></td></tr>`).join('')}</tbody></table>
+  openModal(`<h2>Versiones oficiales</h2>${lista.length ? `<table><thead><tr><th>Versión</th><th>Cuándo</th><th>Nota</th><th>Semanas en rojo</th><th>SAP</th></tr></thead><tbody>${lista.map((o) => `<tr><td><b>${etiqueta(o)}</b></td><td>${esc(o.when)}</td><td style="white-space:normal;text-align:left">${esc(o.nota)}</td><td>${o.rojas.length ? o.rojas.map((w) => 'S' + (w + 1)).join(', ') : 'ninguna'}</td><td><button data-sap="${o.id}">Salida a SAP</button> <button data-exp-of="${o.id}">Descargar plan</button></td></tr>`).join('')}</tbody></table>
     <h3 style="margin-top:14px">Comparar</h3><div style="display:flex;gap:8px;align-items:center"><select id="v-a">${opts(1)}</select><span>contra</span><select id="v-b">${opts(lista.length)}</select><button id="v-go">Comparar</button></div><div id="v-out"></div>` : '<p class="muted">Todavía no hay versiones oficiales. Se crea una al pasar el plan a «Oficial».</p>'}`, null, undefined, true);
   document.querySelectorAll('[data-sap]').forEach((b) => (b.onclick = () => modalSap(b.dataset.sap)));
+  document.querySelectorAll('[data-exp-of]').forEach((b) => (b.onclick = () => {
+    const i = S.oficiales.findIndex((o) => o.id === b.dataset.expOf), o = S.oficiales[i], ant = S.oficiales.slice(0, i).filter((x) => x.weekStart === o.weekStart).pop();
+    descargarHojas(hojasPlan(o.cfg, compute(o.cfg), ant ? { cfg: ant.cfg, plan: ant.plan, rojas: ant.rojas } : null), `plan_oficial_v${o.n}.xlsx`);
+  }));
   const go = $('#v-go'); if (!go) return;
   const pick = (id) => (id === 'trabajo' ? { cfg: S.cfg } : S.oficiales.find((o) => o.id === id));
   go.onclick = () => {
@@ -366,7 +435,7 @@ async function modalSap(id) {
   const sal = await generarSalida(o, previa, addDays), todos = [...sal.archivos, sal.manifiesto];
   const huellas = sal.archivos.map((a) => `${a.planta}=${a.sha256.slice(0, 12)}`).join(', ');
   const que = `Salida a SAP de ${etiqueta(o)}${previa ? ` frente a v${previa.n}` : ''}: ${sal.resumen.crear} por crear, ${sal.resumen.borrar} por borrar. Huellas: ${huellas}`;
-  if (S.history[0]?.what !== que) { S.history.unshift({ when: now(), who: 'Producción', what: que, causa: 'Salida a SAP' }); save(); }
+  if (S.history[0]?.what !== que) { S.history.unshift({ when: now(), who: autor(), what: que, causa: 'Salida a SAP' }); save(); }
   openModal(`<h2>Salida a SAP · ${etiqueta(o)}</h2>
     <p class="small"><b>Formato provisional.</b> Lo definió esta demo mientras Ramo no entregue el suyo; los códigos son internos. ${previa ? `Incluye el borrado de las órdenes de la v${previa.n} que cambian.` : 'Es la primera versión: solo hay órdenes por crear.'}</p>
     <table><thead><tr><th>Archivo</th><th>Por crear</th><th>Por borrar</th><th>Huella SHA-256</th><th></th></tr></thead><tbody>${todos.map((a, k) => `<tr><td style="text-align:left">${esc(a.nombre)}</td><td>${a.crear ?? '—'}</td><td>${a.borrar ?? '—'}</td><td class="small" title="${a.sha256}">${a.sha256.slice(0, 16)}…</td><td><button data-sapf="${k}">Descargar</button></td></tr>`).join('')}</tbody></table>
@@ -393,6 +462,7 @@ function altCard() {
       ${(a.criterios || []).map((c) => `<span class="chip verde" title="Criterio ${c.letra}">${c.letra === '$' ? '' : c.letra + ' · '}${esc(c.nombre)}</span>`).join(' ')}
       <b>${esc(a.titulo)}</b><div class="small muted">${esc(a.detalle)}</div>
       <div class="small">Después: ${ef(a.despues)}</div>
+      ${a.quedan?.length ? `<div class="small"><b>Quedan sin cubrir:</b> ${a.quedan.map((x) => `${esc(x.nombre)} ${N(x.qty)} ${esc(x.unidad)}`).join(', ')}${a.trasladaA?.length ? `. <b>Ojo:</b> traslada el faltante a ${a.trasladaA.map(esc).join(', ')}` : ''}.</div>` : '<div class="small ok">No queda nada sin cubrir.</div>'}
       <div class="small muted">Costo ${N(a.costo.total)} (${H1(a.costo.extra)} h extra, ${H1(a.costo.sinCubrir)} h sobre la capacidad, ${a.costo.adelantado} días adelantados, ${a.costo.secuencia} cambio${a.costo.secuencia === 1 ? '' : 's'} de secuencia · ${a.ops.length} cambio${a.ops.length === 1 ? '' : 's'}). Pesos supuestos: se editan en Configuración.</div>
       <button data-alt-view="${i}">Ver efecto</button> <button data-alt-try="${i}">Cargar como borrador</button></div>`).join('');
   return `<div class="card"><h3>Alternativas</h3>
@@ -427,7 +497,7 @@ function datosView() {
   for (const p of cfg.products) {
     if (p.familia !== last) { last = p.familia; rows += `<tr class="fam"><td colspan="9">${esc(p.familia)}</td></tr>`; }
     const tot = days.reduce((s, _, i) => s + res.rows[p.id][a + i].need, 0);
-    rows += `<tr><td>${esc(p.nombre)} <span class="muted small">${esc(p.unidadCom || '')}</span></td>${days.map((d, i) => `<td><input type="number" min="0" step="any" data-need="${p.id}|${d}"${ed(`need|${p.id}|${d}|${fl}`)} value="${res.rows[p.id][a + i].flows[fl]}"></td>`).join('')}<td><b>${N(tot)}</b></td></tr>`;
+    rows += `<tr><td>${esc(p.nombre)} <span class="muted small">${esc(p.unidadCom || '')}</span></td>${days.map((d, i) => `<td><input type="text" inputmode="decimal" data-need="${p.id}|${d}"${ed(`need|${p.id}|${d}|${fl}`)} value="${fnum(res.rows[p.id][a + i].flows[fl])}"></td>`).join('')}<td><b>${N(tot)}</b></td></tr>`;
   }
   const ords = cfg.products.flatMap((p) => (cfg.orders[p.id] || []).map((o) => ({ p, o }))).sort((x, y) => x.o.date.localeCompare(y.o.date));
   const last0 = addDays(cfg.startDate, cfg.nWeeks * 7 - 1);
@@ -440,11 +510,11 @@ function datosView() {
     <div class="card scroll"><table><thead><tr><th>Producto</th>${days.map((d, i) => `<th style="text-align:center">${DIAS[i]}<br><small class="muted">${dshort(d)}</small></th>`).join('')}<th>Total semana</th></tr></thead><tbody>${rows}</tbody></table></div>
     <h2>Inventario disponible en planta</h2>
     <p class="muted small">Producto terminado en planta al corte del ${dshort(cfg.corte)}. No incluye el inventario del CEDI. Un valor negativo es lo que quedó sin cubrir y viene de la semana anterior.</p>
-    <div class="card scroll"><table><thead><tr><th>Producto</th><th>Inventario</th></tr></thead><tbody>${cfg.products.map((p) => `<tr><td>${esc(p.nombre)}</td><td><input type="number" step="any" data-inv="${p.id}"${ed(`inv|${p.id}`)} value="${cfg.inventory[p.id] || 0}"></td></tr>`).join('')}</tbody></table></div>
+    <div class="card scroll"><table><thead><tr><th>Producto</th><th>Inventario</th></tr></thead><tbody>${cfg.products.map((p) => `<tr><td>${esc(p.nombre)}</td><td><input type="text" inputmode="decimal" data-inv="${p.id}"${ed(`inv|${p.id}`)} value="${fnum(cfg.inventory[p.id] || 0)}"></td></tr>`).join('')}</tbody></table></div>
     <h2>Órdenes en curso</h2>
     <p class="muted small">Producción lanzada que todavía no entra (lo que quedó sin cubrir al corte va aquí, una sola vez). Solo se aceptan fechas del ${dshort(cfg.startDate)} al ${dshort(last0)}.</p>
     <div class="card scroll"><table><thead><tr><th>Producto</th><th>Fecha</th><th>Cantidad</th><th></th></tr></thead><tbody>
-    ${ords.map(({ p, o }) => `<tr><td>${esc(p.nombre)}</td><td style="text-align:left">${cap(DIAS_LARGO[wd(o.date)])} ${dshort(o.date)}</td><td><input type="number" min="0" step="any" data-ord="${p.id}|${o.date}|${o.qty}"${ed(`ord|${p.id}`)} value="${o.qty}"></td><td><button data-orddel="${p.id}|${o.date}|${o.qty}">Quitar</button></td></tr>`).join('') || '<tr><td colspan="4" class="muted">No hay órdenes en curso.</td></tr>'}
+    ${ords.map(({ p, o }) => `<tr><td>${esc(p.nombre)}</td><td style="text-align:left">${cap(DIAS_LARGO[wd(o.date)])} ${dshort(o.date)}</td><td><input type="text" inputmode="decimal" data-ord="${p.id}|${o.date}|${o.qty}"${ed(`ord|${p.id}`)} value="${fnum(o.qty)}"></td><td><button data-orddel="${p.id}|${o.date}|${o.qty}">Quitar</button></td></tr>`).join('') || '<tr><td colspan="4" class="muted">No hay órdenes en curso.</td></tr>'}
     <tr><td><select id="o-prod">${cfg.products.map((p) => `<option value="${p.id}">${esc(p.nombre)}</option>`).join('')}</select></td><td><input type="date" id="o-date" min="${cfg.startDate}" max="${last0}" value="${wStart()}"></td><td><input type="number" min="0" step="any" id="o-qty" placeholder="cantidad"></td><td><button data-act="ord-add">Agregar</button></td></tr></tbody></table></div></div>
     <div class="layout" style="grid-template-columns:1fr;padding-top:0"><div class="side">${changesCard()}</div></div>`;
 }
@@ -458,7 +528,7 @@ function confView() {
   ${c.products.map((p) => `<tr><td>${esc(p.nombre)}</td><td>${esc(p.familia)}</td><td>${p.plantilla} <span class="muted small">(por confirmar)</span></td><td>${esc(c.lines[p.linea].nombre)}</td>
     <td><input type="number" step="any" value="${p.factor}" data-cfg="factor|${p.id}"></td><td><input type="number" value="${p.prioridad}" data-cfg="prioridad|${p.id}"></td></tr>`).join('')}</tbody></table>
   <table style="margin-top:10px"><thead><tr><th>Línea</th><th>Ritmo (por hora)</th><th>Unidad</th><th>Horas por turno</th><th>Cuadrilla</th><th>Planta</th><th>Turnos L M X J V S D</th></tr></thead><tbody>
-  ${Object.entries(c.lines).map(([id, l]) => `<tr><td>${esc(l.nombre)}</td><td><input type="number" step="any" value="${l.ritmo ?? ''}" placeholder="sin ritmo" data-cfg="ritmo|${id}"></td><td>${l.unidad}</td><td>${l.horasTurno}</td><td>${esc(l.cuadrilla)}</td><td><input value="${esc(l.planta || l.nombre)}" data-cfg="planta|${id}" style="width:150px"></td><td>${l.turnos.join(' · ')}</td></tr>`).join('')}</tbody></table>
+  ${Object.entries(c.lines).map(([id, l]) => `<tr><td>${esc(l.nombre)}</td><td><input type="number" step="any" value="${l.ritmo ?? ''}" placeholder="sin ritmo" data-cfg="ritmo|${id}"></td><td>${l.unidad}</td><td>${l.horasTurno}</td><td><input value="${esc(l.cuadrilla)}" data-cfg="cuadrilla|${id}" style="width:150px" title="Si dos líneas llevan el mismo nombre, comparten cuadrilla: la app avisa cuando las dos trabajan a la vez"></td><td><input value="${esc(l.planta || l.nombre)}" data-cfg="planta|${id}" style="width:150px"></td><td>${l.turnos.join(' · ')}</td></tr>`).join('')}</tbody></table>
   <p class="muted small">Cifras de ejemplo salvo lo que Ramo mencionó (29.000 u/h en Chocoramo y unas 114 horas efectivas por semana). Borrar un ritmo deja la carga en «sin ritmo».</p>
   <h2>Secuencias</h2>
   <table><thead><tr><th>Nombre</th>${DIAS.map((d) => `<th>${d}</th>`).join('')}</tr></thead><tbody>
@@ -575,22 +645,30 @@ function bind() {
     if (t.matches('[data-cfg]') || t.matches('[data-netted]')) { if (blocked()) return render(); }
     if (t.matches('[data-cfg]')) {
       const [what, id] = t.dataset.cfg.split('|');
-      if (what === 'planta') { S.cfg.lines[id].planta = t.value.trim() || S.cfg.lines[id].nombre; S.history.unshift({ when: now(), who: 'Producción', what: `Planta de ${id}: ${S.cfg.lines[id].planta}`, causa: 'Configuración' }); return render(); }
-      const val = t.value === '' ? null : +t.value;
+      if (what === 'cuadrilla') {
+        const nom = t.value.trim(); if (!nom) { toast('La cuadrilla necesita un nombre.'); return render(); }
+        S.cfg.lines[id].cuadrilla = nom; S.alt = null;
+        S.history.unshift({ when: now(), who: autor(), what: `Cuadrilla de ${S.cfg.lines[id].nombre}: ${nom}`, causa: 'Configuración' }); return render();
+      }
+      if (what === 'planta') { S.cfg.lines[id].planta = t.value.trim() || S.cfg.lines[id].nombre; S.history.unshift({ when: now(), who: autor(), what: `Planta de ${id}: ${S.cfg.lines[id].planta}`, causa: 'Configuración' }); return render(); }
+      const crudo = t.value.trim(), val = crudo === '' ? null : leerNumero(crudo);
+      if (crudo !== '' && val == null) { toast('Escribe un número.'); return render(); }
+      const chk = validarValor(what, val);
+      if ((val == null && what !== 'ritmo') || !chk.ok) { toast(chk.ok ? 'Escribe un número.' : chk.motivo); return render(); }
       if (what === 'ritmo') S.cfg.lines[id].ritmo = val;
       else if (what === 'factor') S.cfg.products.find((p) => p.id === id).factor = val || 1;
       else S.cfg.products.find((p) => p.id === id).prioridad = val || 1;
-      S.history.unshift({ when: now(), who: 'Producción', what: `Configuración: ${what} de ${id} = ${val ?? 'sin ritmo'}`, causa: 'Configuración' });
+      S.history.unshift({ when: now(), who: autor(), what: `Configuración: ${what} de ${id} = ${val ?? 'sin ritmo'}`, causa: 'Configuración' });
       return render();
     }
     if (t.matches('[data-costo]')) {
       if (blocked()) return render();
-      const k = t.dataset.costo, val = +t.value;
-      if (!Number.isFinite(val) || val < 0) { toast('El peso debe ser un número mayor o igual a cero.'); return render(); }
+      const k = t.dataset.costo, val = leerNumero(t.value), chk = validarValor('costo', val);
+      if (!chk.ok) { toast(chk.motivo); return render(); }
       (S.cfg.costos ||= {})[k] = val; S.alt = null;
-      S.history.unshift({ when: now(), who: 'Producción', what: `Peso de costo «${k}» = ${val}`, causa: 'Configuración' }); return render();
+      S.history.unshift({ when: now(), who: autor(), what: `Peso de costo «${k}» = ${val}`, causa: 'Configuración' }); return render();
     }
-    if (t.matches('[data-netted]')) { S.cfg.ordersNetted = t.checked; S.history.unshift({ when: now(), who: 'Producción', what: `Órdenes ya descontadas en la necesidad: ${t.checked ? 'sí' : 'no'}`, causa: 'Configuración' }); return render(); }
+    if (t.matches('[data-netted]')) { S.cfg.ordersNetted = t.checked; S.history.unshift({ when: now(), who: autor(), what: `Órdenes ya descontadas en la necesidad: ${t.checked ? 'sí' : 'no'}`, causa: 'Configuración' }); return render(); }
   };
   // arrastrar celdas y encabezados
   root.ondragstart = (e) => {
@@ -634,29 +712,38 @@ function bind() {
 const now = () => new Date().toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short' });
 
 // Edición de datos de entrada: cada cambio entra al borrador con el valor anterior para poder explicarlo y deshacerlo.
+// Pide confirmación cuando un valor es muy distinto de lo habitual (aviso, no bloqueo). Cancelar devuelve la celda a su valor.
+function confirmarRaro(titulo, detalle, op) {
+  openModal(`<h2>¿Seguro?</h2><p>${detalle}</p><p class="small muted">${titulo}</p>`, () => { S.prev = null; if (blocked('datos')) return; S.ops.push(op); S.redo = []; }, 'Sí, es correcto');
+  $('#m-cancel').onclick = () => { closeModal(); render(); };
+}
 function editarDato(t) {
   if (blocked('datos')) return render();
-  const v = t.value === '' ? NaN : Number(t.value);
   if (t.matches('[data-corte]')) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(t.value)) { toast('Elige una fecha válida.'); return render(); }
     if (t.value === cfg.corte) return;
     return pushOp({ t: 'corte', val: t.value, antes: cfg.corte });
   }
-  if (!Number.isFinite(v)) { toast('Escribe un número.'); return render(); }
+  const esInv = t.matches('[data-inv]'), v = leerNumero(t.value, { negativo: esInv });
+  if (v == null) { toast('Escribe un número (por ejemplo 12.500 o 1,5).'); return render(); }
   if (t.matches('[data-need]')) {
     const [prod, date] = t.dataset.need.split('|');
-    if (v < 0) { toast('La necesidad no puede ser negativa.'); return render(); }
+    const ok = validarValor('necesidad', v); if (!ok.ok) { toast(ok.motivo); return render(); }
     const antes = res.rows[prod][res.idx[date]].flows[S.flujo];
     if (v === antes) return;
-    return pushOp({ t: 'need', prod, date, flujo: S.flujo, val: v, antes });
+    const op = { t: 'need', prod, date, flujo: S.flujo, val: v, antes };
+    const i = res.idx[date], pl = plausibilidad(res.rows[prod].map((r) => r.flows[S.flujo]), i, v);
+    if (pl.raro) return confirmarRaro(`${esc(cfg.products.find((p) => p.id === prod).nombre)} · ${dshort(date)}`, `<b>${N(v)}</b> es unas <b>${N(pl.veces)} veces</b> lo habitual (el día más alto de los vecinos es ${N(pl.max)}).`, op);
+    return pushOp(op);
   }
-  if (t.matches('[data-inv]')) {
+  if (esInv) {
     const prod = t.dataset.inv, antes = cfg.inventory[prod] || 0;
+    const ok = validarValor('inventario', v); if (!ok.ok) { toast(ok.motivo); return render(); }
     if (v === antes) return;
     return pushOp({ t: 'inventory', prod, val: v, antes });
   }
   const [prod, date, q] = t.dataset.ord.split('|');
-  if (v < 0) { toast('La cantidad no puede ser negativa.'); return render(); }
+  const ok = validarValor('orden', v); if (!ok.ok) { toast(ok.motivo); return render(); }
   if (v === +q) return;
   return pushOp(v === 0 ? { t: 'orderDel', prod, date, qty: +q } : { t: 'orderSet', prod, date, antes: +q, qty: v });
 }
@@ -684,8 +771,8 @@ function modalRoll() {
     <select id="f-copia"><option value="1">Copiar la de la semana anterior (cámbiala o cárgala después)</option><option value="0">Dejarla vacía (la cargo por archivo o en pantalla)</option></select>`, () => {
     S.versions.push({ when: now(), cfg: clone(S.cfg), source: `Antes de abrir la semana del ${dshort(nuevo)} (${S.source})` });
     S.cfg = rollWeek(S.cfg, { copiarUltima: $('#f-copia').value === '1' });
-    S.history.unshift({ when: now(), who: 'Producción', what: `Se abrió la semana del ${dshort(nuevo)}; inventario de arranque = saldo proyectado`, causa: 'Horizonte' });
-    S.week = 0; S.sel = null; S.selPlan = null; S.estado = 0; S.redo = [];
+    S.history.unshift({ when: now(), who: autor(), what: `Se abrió la semana del ${dshort(nuevo)}; inventario de arranque = saldo proyectado`, causa: 'Horizonte' });
+    S.week = 0; S.sel = null; S.selPlan = null; S.estado = 0; S.enviado = null; S.redo = [];
     toast('Semana abierta. Revisa el inventario en «Datos de entrada».');
   }, 'Abrir semana');
 }
@@ -700,19 +787,22 @@ function act(a) {
   if (S.prev && !a.startsWith('prev-')) S.prev = null;
   const v = (s) => $(s)?.value;
   if (['seq-change', 'parada', 'apply', 'load', 'ord-add', 'rule-dia', 'rule-mismo', 'mv', 'qty', 'adj-plan', 'so-apply', 'undo', 'redo', 'discard'].includes(a) && blocked(capDe(a))) return;
-  if (['estado', 'nueva-version', 'roll', 'seq-save', 'scen-save'].includes(a) && sinPermiso('plan')) return;
+  if (['estado', 'estado-atras', 'nueva-version', 'roll', 'seq-save', 'scen-save'].includes(a) && sinPermiso('plan')) return;
   switch (a) {
     case 'undo': S.redo.push(S.ops.pop()); return render();
     case 'redo': if (S.redo.length) S.ops.push(S.redo.pop()); return render();
     case 'discard': S.ops = []; S.redo = []; return render();
     case 'estado':
-      if (S.estado === 2 && S.ops.length) return toast('Aplica o descarta los cambios en borrador antes de pasar a Oficial.');
-      if (S.estado === 2) return modalOficial();
-      S.estado++; return render();
+      if (S.estado === 3) return;
+      if (S.ops.length) return toast(`Aplica o descarta los cambios en borrador antes de pasar a «${ESTADOS[S.estado + 1]}».`);
+      if (S.estado === 0) return modalEnviar();
+      if (S.estado === 1) return modalAjustes();
+      return modalOficial();
+    case 'estado-atras': return S.estado === 1 || S.estado === 2 ? modalAtras() : undefined;
     case 'nueva-version':
       S.versions.push({ when: now(), cfg: clone(S.cfg), source: `Versión oficial (${S.source})` });
-      S.history.unshift({ when: now(), who: 'Producción', what: 'Nueva versión a partir de la oficial; la oficial quedó guardada en Versiones anteriores', causa: 'Versión' });
-      S.estado = 0; toast('Nueva versión creada. La oficial quedó guardada.'); return render();
+      S.history.unshift({ when: now(), who: autor(), what: 'Nueva versión a partir de la oficial; la oficial quedó guardada en Versiones anteriores', causa: 'Versión' });
+      S.estado = 0; S.enviado = null; toast('Nueva versión creada. La oficial quedó guardada.'); return render();
     case 'reset': return openModal('<h2>Reiniciar demo</h2><p>Se borran el borrador, el historial, los escenarios, las versiones y los archivos cargados, y se vuelve a los datos de ejemplo.</p>', () => { try { localStorage.removeItem(KEY); } catch {} location.reload(); return 'Reiniciando…'; }, 'Reiniciar');
     case 'mv': { const sel = S.sel, to = v('[data-mv-to]'); if (to !== sel.date) { pushOp({ t: 'move', prod: sel.prod, from: sel.date, to }); S.sel = { prod: sel.prod, date: to }; render(); } return; }
     case 'qty': {
@@ -732,7 +822,7 @@ function act(a) {
         : { metodo: 'cobertura', periodos: v('[data-so-per]').split(/[,;\s]+/).filter(Boolean).map(Number).filter((x) => !isNaN(x)), diasPeriodo: +v('[data-so-dp]') || 21, diasCobertura: +v('[data-so-dc]') || 0 };
       return pushOp({ t: 'stock', prod: sp.prod, week: wStart(sp.week), val });
     }
-    case 'costos-reset': { if (blocked()) return; S.cfg.costos = { ...COSTOS }; S.alt = null; S.history.unshift({ when: now(), who: 'Producción', what: 'Pesos de costo restablecidos a los valores por defecto', causa: 'Configuración' }); return render(); }
+    case 'costos-reset': { if (blocked()) return; S.cfg.costos = { ...COSTOS }; S.alt = null; S.history.unshift({ when: now(), who: autor(), what: 'Pesos de costo restablecidos a los valores por defecto', causa: 'Configuración' }); return render(); }
     case 'prev-off': S.prev = null; return render();
     case 'prev-load': { if (blocked()) return; S.ops.push(...S.prev.ops); S.redo = []; S.prev = null; toast('Alternativa en el borrador. Revisa el efecto y aplica con causa.'); return render(); }
     case 'alt-find': {
@@ -821,7 +911,7 @@ function modalApply() {
     if ($('#f-aprob')) { const q = $('#f-aprob').value.trim(); if (!q) return 'Las horas extra requieren aprobación: escribe quién las aprueba.'; causa += ` · horas extra aprobadas por ${q}`; }
     const weeks = +$('#f-vig').value, ops = repeatOps(S.ops, weeks);
     S.cfg = applyOps(S.cfg, ops);
-    for (const o of S.ops) S.history.unshift({ when: now(), who: 'Producción', what: describeOp(o, cfg) + (weeks > 1 ? ` (vigencia ${weeks} semanas)` : ''), causa });
+    for (const o of S.ops) S.history.unshift({ when: now(), who: autor(), what: describeOp(o, cfg) + (weeks > 1 ? ` (vigencia ${weeks} semanas)` : ''), causa });
     S.ops = []; S.redo = [];
     toast('Cambios aplicados');
   }, 'Aplicar');
@@ -870,21 +960,24 @@ function restoreVersion(i) {
   if (S.ops.length) return toast('Aplica o descarta los cambios en borrador antes de restaurar una versión.');
   S.versions.push({ when: now(), cfg: clone(S.cfg), source: S.source });
   S.cfg = clone(v.cfg); S.source = v.source;
-  S.history.unshift({ when: now(), who: 'Producción', what: `Se restauró la versión «${v.source}» (${v.when})`, causa: 'Versión' });
+  S.history.unshift({ when: now(), who: autor(), what: `Se restauró la versión «${v.source}» (${v.when})`, causa: 'Versión' });
   toast('Versión restaurada'); render();
 }
 
 // ---------------- Carga y exportación ----------------
-function exportPlan() {
-  const wb = XLSX.utils.book_new(), dates = res.dates;
-  const aoa = [['Producto', 'Familia', ...dates.map((d) => d)]];
-  for (const p of cfg.products) aoa.push([p.nombre, p.familia, ...res.rows[p.id].map((r) => (r.run ? r.effective : 0))]);
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'plan_semanal');
-  const pend = [['Producto', 'Fecha', 'A producir', 'Cabe', 'Sin cubrir']];
-  for (const p of cfg.products) for (const r of res.rows[p.id]) if (r.sinCubrir) pend.push([p.nombre, r.date, r.planned, r.effective, r.sinCubrir]);
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(pend), 'sin_cubrir');
-  XLSX.writeFile(wb, 'plan_de_produccion.xlsx');
+// Versión contra la que se compara lo que se exporta: lo enviado a Distribución (si ya volvió) o la última versión oficial de esta semana.
+function previaParaExportar() {
+  if (S.estado >= 2 && S.enviado) return { cfg: S.enviado.cfg, plan: S.enviado.plan, rojas: S.enviado.rojas };
+  const ant = S.oficiales.filter((o) => o.weekStart === cfg.startDate);
+  const o = S.estado === 3 ? ant[ant.length - 2] : ant[ant.length - 1];
+  return o ? { cfg: o.cfg, plan: o.plan, rojas: o.rojas } : null;
 }
+function descargarHojas(hojas, archivo) {
+  const wb = XLSX.utils.book_new();
+  for (const h of hojas) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(h.aoa), h.nombre);
+  XLSX.writeFile(wb, archivo);
+}
+function exportPlan() { descargarHojas(hojasPlan(cfg, res, previaParaExportar()), 'plan_de_produccion.xlsx'); }
 function templateWB() {
   const wb = XLSX.utils.book_new(), c = S.cfg, rows = [['producto', 'fecha', 'cantidad', 'flujo']];
   for (const p of c.products) for (const [d, f] of Object.entries(c.need[p.id] || {})) for (const k of ['cedi', 'hd', 'export', 'innov']) if (f[k]) rows.push([p.id, d, f[k], k]);
@@ -920,6 +1013,7 @@ function modalCarga() {
     out.innerHTML = `${cambia ? `<h3>Nuevo horizonte</h3><p class="small">Semana 1 = ${dshort(ini)}, corte ${dshort(cor)}, ${n} semanas. Lo anterior queda en «Versiones anteriores».${desc.total ? `<br><b>Se descartan ${desc.total} cambios con fecha fuera del nuevo horizonte</b> (necesidad ${dn.necesidad}, órdenes ${dn.ordenes}, calendario ${dn.calendario}, secuencias ${dn.secuencias}, turnos ${dn.turnos}, ajustes ${dn.ajustes}, stock objetivo ${dn.stock}).` : ''}</p>` : ''}
       ${errors.length ? `<h3>Errores (${errors.length})</h3><ul class="err">${errors.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
       ${pisadas.length ? `<h3>Va a pisar ediciones manuales (${pisadas.length})</h3><ul class="err">${pisadas.slice(0, 20).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+      ${S.estado === 1 && S.enviado ? htmlCambiosPlan(cambiosFrenteAEnviado(c)) : ''}
       <h3>Qué cambia frente a la versión anterior (${diff.length})</h3><ul>${diff.slice(0, 40).map((x) => `<li>${esc(x)}</li>`).join('') || '<li class="muted">Sin diferencias.</li>'}</ul>${diff.length > 40 ? `<div class="muted small">… y ${diff.length - 40} más.</div>` : ''}
       <button class="primary" id="up-apply" ${diff.length || cambia ? '' : 'disabled'}>Aplicar (se conserva la versión anterior)</button>`;
     const ap = $('#up-apply');
@@ -928,7 +1022,7 @@ function modalCarga() {
       if (cambia && S.ops.length) return toast('Aplica o descarta los cambios del borrador antes de cambiar el horizonte.');
       S.versions.push({ when: now(), cfg: clone(S.cfg), source: S.source }); S.cfg = c; S.source = 'Archivo ' + nombre;
       if (cambia) { S.week = 0; S.alt = null; }
-      S.history.unshift({ when: now(), who: 'Producción', what: `Carga de ${nombre} (${diff.length} diferencias${cambia ? `; horizonte desde ${dshort(ini)}, ${n} semanas` : ''})`, causa: 'Carga' });
+      S.history.unshift({ when: now(), who: autor(), what: `Carga de ${nombre} (${diff.length} diferencias${cambia ? `; horizonte desde ${dshort(ini)}, ${n} semanas` : ''})`, causa: 'Carga' });
       closeModal(); render(); toast('Archivo cargado');
     };
   };
@@ -966,7 +1060,15 @@ async function empujar() {
   if (antes === USO.ultimo) return;
   const r = await llamar('PUT', 'api/estado', { rev: USO.rev, estado });
   if (r.status === 200) { USO.rev = r.json.rev; adoptar(r.json.estado); if (JSON.stringify(compartido()) !== antes) render(); }
-  else if (r.status === 409) { USO.rev = r.json.rev; adoptar(r.json.estado); toast(`${r.json.por} cambió el plan mientras trabajabas. Se cargó su versión: revisa y repite tu cambio.`); render(); }
+  else if (r.status === 409) {
+    // Antes de recargar la versión de la otra persona, lo tuyo se guarda: el plan que tenías como versión anterior y el borrador como escenario.
+    const mio = clone(S.cfg), opsMios = clone(S.ops), semana = S.week, hora = now();
+    USO.rev = r.json.rev; adoptar(r.json.estado);
+    const guardado = [];
+    if (JSON.stringify(mio) !== JSON.stringify(S.cfg)) { S.versions.push({ when: hora, cfg: mio, source: `Tus cambios antes del conflicto con ${r.json.por}` }); guardado.push('tu plan quedó en «Versiones anteriores»'); }
+    if (opsMios.length) { S.scenarios.push({ name: `Borrador antes del conflicto (${hora})`, ops: opsMios, week: semana }); S.ops = []; S.redo = []; guardado.push('tu borrador quedó como escenario'); }
+    toast(`${r.json.por} cambió el plan mientras trabajabas. Se cargó su versión${guardado.length ? '; ' + guardado.join(' y ') : ''}.`); render();
+  }
   else if (r.status === 401) pantallaLogin('Tu sesión venció. Entra de nuevo.');
   else if (r.status === 403) { toast(r.json.error); const g = await llamar('GET', 'api/estado'); if (g.status === 200 && g.json.estado) { USO.rev = g.json.rev; adoptar(g.json.estado); } render(); }
   else toast(r.json?.error || 'No se pudo guardar en el servidor.');
@@ -1035,9 +1137,20 @@ function modalClaveUsuario(u) {
   }, 'Cambiar');
 }
 
+function pedirAutor() {
+  let guardado = null; try { guardado = sessionStorage.getItem(AUTOR_KEY); } catch {}
+  if (guardado) return;
+  openModal(`<h2>¿Quién trabaja hoy?</h2><p class="small">Esta copia no tiene inicio de sesión: <b>cada persona escribe su nombre</b> y queda en el historial de cada cambio. Con el servidor, el nombre sale de la cuenta.</p>
+    <label>Tu nombre</label><input id="f-autor" autocomplete="name" placeholder="Nombre y apellido">`, () => {
+    const n = $('#f-autor').value.trim(); if (n.length < 2) return 'Escribe tu nombre.';
+    try { sessionStorage.setItem(AUTOR_KEY, n); } catch {}
+  }, 'Entrar');
+  $('#f-autor').focus();
+}
 function arrancar() {
   if (USO.sinPlan) { $('#app').innerHTML = '<div class="banner">DATOS DE EJEMPLO</div><div class="empty-state"><b>El plan todavía no se ha publicado.</b><br>Producción debe entrar primero para publicarlo. <button data-act="salir">Salir</button></div>'; $('#app').onclick = (e) => e.target.closest('[data-act="salir"]') && act('salir'); return; }
   render();
+  if (USO.modo === 'local') pedirAutor();
   window.__S = S; // útil para depurar
   if (USO.modo === 'servidor') setInterval(sondear, 8000);
 }

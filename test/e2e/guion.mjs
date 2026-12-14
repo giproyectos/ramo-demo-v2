@@ -37,7 +37,7 @@ const alt = () => pg.locator('.side .card:has(h3:text-is("Alternativas"))').inne
 
 try {
   // Paso 1 · una semana sana
-  await pg.goto(URL0 + '?demo=guion'); await pg.waitForSelector('.banner');
+  await pg.goto(URL0 + '?demo=guion'); await pg.waitForSelector('.banner'); await pg.fill('#f-autor', 'Ana Prueba'); await pg.click('#m-ok');
   ok((await pg.locator('.banner').innerText()).includes('DATOS DE EJEMPLO'), 'la franja «Datos de ejemplo» está visible');
   ok((await pg.locator('#app').innerText()).includes('S1'), 'S1 se muestra');
   await pg.click('[data-tab="cap"]');
@@ -144,6 +144,34 @@ try {
   ok((await pg.locator('[data-need].editado').count()) === 1, 'RF-03: la celda editada queda marcada «editado»');
   await pg.click('[data-act="discard"]');
 
+  // A3: valores imposibles no entran; lo sospechoso pide confirmar; los miles se leen y se muestran con punto
+  await pg.click('[data-tab="datos"]');
+  const n0 = pg.locator('[data-need]').first(), orig = await n0.inputValue();
+  ok(/^\d{1,3}(\.\d{3})+$/.test(orig), 'A3: la necesidad se muestra con separador de miles (' + orig + ')');
+  await n0.fill('1000000000000'); await n0.press('Tab');
+  ok(((await pg.locator('#toast').innerText()) || '').includes('demasiado grande') && (await pg.locator('.draft.empty').count()) === 1, 'A3: 1 billón se rechaza y no entra al borrador');
+  await n0.fill('-5'); await n0.press('Tab');
+  ok((await pg.locator('.draft.empty').count()) === 1, 'A3: una necesidad negativa no entra al borrador');
+  await n0.fill('4000000'); await n0.press('Tab');
+  ok(/¿seguro\?/i.test(await pg.locator('#modal').innerText()) && /veces/.test(await pg.locator('#modal').innerText()), 'A3: un valor 15 veces lo habitual pide confirmar');
+  await pg.click('#m-cancel');
+  ok((await pg.locator('.draft.empty').count()) === 1 && (await pg.locator('[data-need]').first().inputValue()) === orig, 'A3: cancelar deja la celda como estaba');
+
+  // A1: sin ritmo la semana no puede decir «Cabe»
+  await pg.click('[data-tab="conf"]'); await pg.fill('[data-cfg="ritmo|maiz"]', ''); await pg.press('[data-cfg="ritmo|maiz"]', 'Tab');
+  await pg.click('[data-tab="cap"]'); await pg.click('.strip [data-week="0"]');
+  const tsr = await pg.locator('.titular').innerText();
+  ok(!/\bCabe\b/.test(tsr) && tsr.includes('No se puede calcular') && tsr.includes('Falta el ritmo'), 'A1: con un ritmo vacío el titular no dice «Cabe»');
+  ok((await pg.locator('.strip button.sinritmo').count()) >= 1, 'A1: la franja de semanas muestra «?» y no ✓ verde');
+  await pg.click('[data-tab="plan"]');
+  ok((await pg.locator('.plan thead .chip.sinritmo').count()) >= 1, 'A1: el plan marca las semanas sin calcular');
+  await pg.click('[data-tab="cap"]'); await pg.click('.strip [data-week="6"]');
+  const ts7 = await pg.locator('.titular').innerText();
+  ok(ts7.includes('No cabe') && ts7.includes('Falta el ritmo'), 'A1: si además hay rojo, se muestra el rojo y se avisa aparte el ritmo');
+  await pg.click('[data-tab="conf"]'); await pg.fill('[data-cfg="ritmo|maiz"]', '620'); await pg.press('[data-cfg="ritmo|maiz"]', 'Tab');
+  await pg.click('[data-tab="cap"]'); await pg.click('.strip [data-week="0"]');
+  ok(/\bCabe\b/.test(await pg.locator('.titular').innerText()), 'A1: con el ritmo de vuelta, el titular vuelve a «Cabe»');
+
   // Persistencia
   await pg.reload(); await pg.waitForSelector('.banner');
   await pg.click('[data-tab="conf"]');
@@ -151,8 +179,36 @@ try {
 
   // Oficial: solo lectura
   await pg.click('[data-tab="plan"]');
-  await pg.click('[data-act="estado"]'); await pg.click('[data-act="estado"]'); await pg.click('[data-act="estado"]'); await pg.click('#m-ok');
+  // A2: cada estado está amarrado a una acción
+  await pg.click('[data-act="estado"]');
+  ok(/enviar el plan a distribución/i.test(await pg.locator('#modal').innerText()), 'A2: enviar abre su ventana');
+  const [dlEnv] = await Promise.all([pg.waitForEvent('download'), pg.click('#m-ok')]);
+  ok(dlEnv.suggestedFilename() === 'plan_de_produccion.xlsx' && /enviado a distribución/i.test(await pg.locator('.estado').innerText()), 'A2: al enviar se descarga el plan y el estado cambia');
+  await pg.click('[data-act="estado"]');
+  ok((await pg.locator('#modal').innerText()).includes('Distribución no cambió nada'), 'A2: sin cambios, hay que declararlo');
+  await pg.click('#m-ok');
+  ok((await pg.locator('#m-err').textContent()).includes('casilla'), 'A2: no se pasa a «Ajustado» sin declarar ni cargar ajustes');
+  await pg.click('#m-cancel');
+  await pg.click('[data-tab="datos"]');
+  const c1 = pg.locator('[data-need]').nth(0), c2 = pg.locator('[data-need]').nth(2);
+  await c1.fill('300000'); await c1.press('Tab'); await pg.locator('[data-need]').nth(2).fill('310000'); await pg.locator('[data-need]').nth(2).press('Tab');
+  await pg.click('[data-act="apply"]'); await pg.selectOption('#f-causa', 'Personal'); await pg.click('#m-ok');
+  await pg.click('[data-tab="plan"]'); await pg.click('[data-act="estado"]');
+  const mAj = await pg.locator('#modal').innerText();
+  ok(/Necesidad que cambió \(2\)/.test(mAj) && mAj.includes('Cambios frente a lo que enviaste'), 'A2: lista los dos cambios frente a lo enviado');
+  await pg.check('#f-ok'); await pg.click('#m-ok');
+  ok(/ajustado/i.test(await pg.locator('.estado').innerText()), 'A2: con los cambios revisados pasa a «Ajustado»');
+  await pg.click('[data-act="estado-atras"]'); await pg.click('#m-ok');
+  ok((await pg.locator('#m-err').textContent()).includes('causa'), 'A2: devolver exige causa');
+  await pg.fill('#f-causa', 'Distribución corrigió otra vez'); await pg.click('#m-ok');
+  ok(/enviado a distribución/i.test(await pg.locator('.estado').innerText()), 'A2: se puede devolver a «Enviado»');
+  await pg.click('[data-act="estado"]'); await pg.check('#f-ok'); await pg.click('#m-ok');
+  await pg.click('[data-act="estado"]'); await pg.click('#m-ok');
   ok((await pg.locator('#app').innerText()).includes('Oficial'), 'el plan pasa a Oficial (v1)');
+  await pg.click('[data-tab="conf"]');
+  const hist = await pg.locator('body').innerText();
+  ok(hist.includes('Plan enviado a Distribución') && hist.includes('Plan ajustado') && hist.includes('Plan devuelto') && hist.includes('Ana Prueba') && !/\bProducción\b.*Plan enviado/.test(hist), 'A2/B1: el historial registra cada paso de estado con el nombre de quien lo hizo');
+  await pg.click('[data-tab="plan"]');
   await pg.click('[data-tab="cap"]'); await pg.click('[data-turn]');
   ok(await pg.locator('#toast').isVisible(), 'en Oficial no se puede editar');
 

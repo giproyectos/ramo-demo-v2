@@ -156,7 +156,7 @@ export function compute(cfg) {
 export function weekSummary(res, w) {
   const a = w * 7, b = a + 7;
   let over = 0, redDays = 0, unmet = 0, overDays = 0, req = 0, av = 0, noRate = false;
-  const byProd = {};
+  const byProd = {}, sinRitmo = [];
   for (const lid of Object.keys(res.lineDay))
     for (const x of res.lineDay[lid].slice(a, b)) {
       req += x.req; av += x.avail;
@@ -166,9 +166,13 @@ export function weekSummary(res, w) {
   for (const p of res.cfg.products)
     for (const r of res.rows[p.id].slice(a, b)) {
       if (r.saldo < 0) { redDays++; byProd[p.id] = (byProd[p.id] || 0) + 1; }
+      if (r.run && r.sinRitmo && !sinRitmo.includes(p.nombre)) sinRitmo.push(p.nombre);
       unmet += r.sinCubrir;
     }
-  return { red: over > 1e-9 || redDays > 0, over, overDays, redDays, unmet, req, av, noRate, byProd };
+  const red = over > 1e-9 || redDays > 0;
+  // Tres veredictos: «nocabe» (hay rojo; si además faltan ritmos se avisa aparte), «sincalcular» (falta ritmo y no hay rojo visible: no se puede afirmar que cabe) y «cabe».
+  const estado = red ? 'nocabe' : (noRate || sinRitmo.length) ? 'sincalcular' : 'cabe';
+  return { red, estado, over, overDays, redDays, unmet, req, av, noRate: noRate || sinRitmo.length > 0, sinRitmo, byProd };
 }
 
 const f1 = (n) => (Math.round(n * 10) / 10).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 1 });
@@ -568,6 +572,17 @@ export function costoAlternativa(cfg, alt, horasSinCubrir) {
   return { ...comp, total: Math.round(total * 100) / 100 };
 }
 
+// Lo que queda sin cubrir en la semana, por producto: [{ id, nombre, unidad, qty }].
+export function sinCubrirPorProducto(res, week, familia) {
+  const a = week * 7, out = [];
+  for (const p of res.cfg.products) {
+    if (familia && p.familia !== familia) continue;
+    const qty = res.rows[p.id].slice(a, a + 7).reduce((s, r) => s + r.sinCubrir, 0);
+    if (qty > 1e-9) out.push({ id: p.id, nombre: p.nombre, unidad: p.unidadCom || 'unidades', qty });
+  }
+  return out;
+}
+
 // familia: nombre de la familia a resolver (por defecto, la primera con rojo)
 export function alternativas(cfg, week, { familia, max = 3 } = {}) {
   const base = compute(cfg);
@@ -575,6 +590,7 @@ export function alternativas(cfg, week, { familia, max = 3 } = {}) {
   if (!familias.length) return { familia: null, familias, base: null, lista: [], evaluadas: 0 };
   const fam = familia && familias.includes(familia) ? familia : familias[0];
   const reglas0 = violacionesRegla(base);
+  const sinAntes = new Set(sinCubrirPorProducto(base, week, fam).map((x) => x.id));
   const mb = medir(base, week, fam), cands = generar(cfg, base, week, fam), buenas = [];
   for (const c of cands) {
     const rc = compute(applyOps(cfg, c.ops));
@@ -585,6 +601,7 @@ export function alternativas(cfg, week, { familia, max = 3 } = {}) {
     if (!mejora || !noEmpeora) continue;
     buenas.push({ ...c, antes: { redDays: mb.w.redDays, over: r2(mb.w.over), unmet: mb.w.unmet }, despues: { redDays: m.w.redDays, over: r2(m.w.over), unmet: m.w.unmet },
       costo: costoAlternativa(cfg, c, r2(m.w.over)),
+      quedan: sinCubrirPorProducto(rc, week, fam), trasladaA: sinCubrirPorProducto(rc, week, fam).filter((x) => !sinAntes.has(x.id)).map((x) => x.nombre),
       resuelve: !m.w.red, score: [m.w.redDays, r2(m.w.over), m.hRed, r2(m.hOver), c.personalHoras || 0, c.ops.length] });
   }
   const cmp = (x, y) => { for (let i = 0; i < x.score.length; i++) if (x.score[i] !== y.score[i]) return x.score[i] - y.score[i]; return 0; };

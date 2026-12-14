@@ -182,3 +182,30 @@ test('Vigencia: un festivo o una parada no se repiten cada semana', () => {
   assert.equal(ops.filter((o) => o.t === 'cal').length, 1);
   assert.equal(ops.filter((o) => o.t === 'turnos').length, 4);
 });
+
+test('A1: un producto sin ritmo no deja la semana en «cabe»; el rojo real se muestra y se avisa aparte', () => {
+  const sin = weekSummary(compute(mini({ ritmo: null, dias: [0], need: { [D(0)]: { cedi: 500 } } })), 0);
+  assert.equal(sin.estado, 'sincalcular');
+  assert.deepEqual(sin.sinRitmo, ['P']);
+  assert.equal(sin.red, false);
+  const ok = weekSummary(compute(mini({ dias: [0], need: { [D(0)]: { cedi: 100 } } })), 0);
+  assert.equal(ok.estado, 'cabe');
+  assert.deepEqual(ok.sinRitmo, []);
+  const rojo = weekSummary(compute(mini({ ritmo: 10, turnos: [1, 1, 1, 1, 1, 1, 1], dias: [0], need: { [D(0)]: { cedi: 5000 } } })), 0);
+  assert.equal(rojo.estado, 'nocabe');
+});
+
+test('A1: con el ejemplo y el ritmo de una línea vacío, ninguna semana con ese producto dice «cabe»', () => {
+  const c = buildExample(); c.lines.maiz.ritmo = null;
+  const res = compute(c);
+  const s0 = weekSummary(res, 0);
+  assert.notEqual(s0.estado, 'cabe');
+  assert.ok(s0.sinRitmo.length >= 1);
+});
+
+test('Regresión 11 dic: registrar dos veces el mismo festivo da el mismo resultado que una sola vez', () => {
+  const festivo = { t: 'cal', entry: { date: D(1), line: 'bloques', tipo: 'festivo' } };
+  const una = compute(applyOps(buildExample(), [festivo])), dos = compute(applyOps(buildExample(), [festivo, festivo]));
+  assert.deepEqual(weekSummary(dos, 0), weekSummary(una, 0));
+  assert.deepEqual(dos.rows.bloque.slice(0, 7).map((r) => r.saldo), una.rows.bloque.slice(0, 7).map((r) => r.saldo));
+});

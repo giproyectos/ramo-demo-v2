@@ -152,3 +152,20 @@ test('Reglas de planta: «no el mismo día» también se respeta', () => {
     assert.equal(res.rows.bloque.some((r, t) => r.run && res.rows.ramito[t].run), false, a.titulo);
   }
 });
+
+test('B5: cada alternativa dice qué queda sin cubrir y avisa si solo traslada el faltante a otro producto', () => {
+  const cfg = festivoMartes();
+  const r = alternativas(cfg, 0, { familia: BLOQUES, max: 8 });
+  assert.ok(r.lista.length > 0);
+  for (const a of r.lista) {
+    assert.ok(Array.isArray(a.quedan) && Array.isArray(a.trasladaA));
+    const total = a.quedan.reduce((s, x) => s + x.qty, 0);
+    assert.ok(Math.abs(total - weekSummary(compute(applyOps(cfg, a.ops)), 0).unmet) < 1e-6 || a.quedan.every((x) => cfg.products.find((p) => p.id === x.id).familia === BLOQUES), 'lo que queda es de la familia');
+    if (a.resuelve) assert.deepEqual(a.quedan, []);
+  }
+  const base = compute(cfg), antes = new Set(Object.entries(base.rows).filter(([, rs]) => rs.slice(0, 7).some((x) => x.sinCubrir > 0)).map(([id]) => id));
+  for (const a of r.lista) for (const nombre of a.trasladaA) {
+    const id = cfg.products.find((p) => p.nombre === nombre).id;
+    assert.ok(!antes.has(id), `${nombre} no tenía faltante antes`);
+  }
+});

@@ -318,3 +318,4 @@ details.corrida{margin-bottom:8px;border-bottom:1px solid var(--filete);padding-
 .plan td:first-child,.plan th:first-child{white-space:normal;min-width:190px;max-width:230px}
 .grid td{min-width:100px}
 @media (max-width:900px){#app:has(.top)>.draft{margin-left:0}}
+.titular.sin{border-top-color:var(--humo)}.titular.sin .num{color:var(--humo)}.titular.sin .lamp{background:var(--humo)}

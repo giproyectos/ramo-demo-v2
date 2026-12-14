@@ -1,4 +1,5 @@
 // Lectura y validación del archivo de carga. Sin DOM ni librerías: recibe las filas ya extraídas del Excel.
+import { MAX_VALOR } from './validacion.js';
 import { DIAS, DIAS_LARGO, wd, diffDays, addDays, fmt } from './engine.js';
 
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
@@ -56,7 +57,7 @@ export function parseUpload(sheets, cfg) {
   const outside = {};
   const noteOutside = (hoja) => { outside[hoja] = (outside[hoja] || 0) + 1; };
   const resolve = (x) => { const k = String(x ?? '').trim().toLowerCase(); return c.products.find((p) => p.id.toLowerCase() === k || p.nombre.toLowerCase() === k); };
-  const qty = (v, hoja, fila) => { const n = parseNum(v); if (n == null) errors.push(`Hoja ${hoja}, fila ${fila}: cantidad «${v}» no válida o ambigua (usa un número, con coma o punto decimal)`); return n; };
+  const qty = (v, hoja, fila) => { const n = parseNum(v); if (n == null) errors.push(`Hoja ${hoja}, fila ${fila}: cantidad «${v}» no válida o ambigua (usa un número, con coma o punto decimal)`); if (n != null && n > MAX_VALOR) { errors.push(`Hoja ${hoja}, fila ${fila}: cantidad «${v}» demasiado grande (más de cien millones); revisa que no sobre un cero`); return null; } return n; };
   const date = (v, hoja, fila) => { const d = parseDate(v); if (!d) errors.push(`Hoja ${hoja}, fila ${fila}: fecha «${v}» no válida (usa aaaa-mm-dd o dd/mm/aaaa)`); return d; };
 
   if (!Object.values(sheets).some(Boolean)) errors.push('El archivo no tiene ninguna de las hojas esperadas: necesidad, inventario_y_ordenes, ritmos_y_turnos, calendario.');

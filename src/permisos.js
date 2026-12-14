@@ -11,7 +11,7 @@ const CAPS = {
 export const puede = (rol, cap) => !!CAPS[rol]?.includes(cap);
 
 // Lo que se comparte entre personas. El borrador, la semana en pantalla, etc. son personales.
-export const COMPARTIDO = ['cfg', 'estado', 'sequences', 'seqName', 'scenarios', 'history', 'versions', 'source', 'oficiales', 'confirmaciones'];
+export const COMPARTIDO = ['cfg', 'estado', 'sequences', 'seqName', 'scenarios', 'history', 'versions', 'source', 'oficiales', 'confirmaciones', 'enviado'];
 export const OPS_DATOS = ['need', 'inventory', 'orderAdd', 'orderDel', 'orderSet', 'corte'];
 export const DATOS_CFG = ['need', 'inventory', 'orders', 'corte', 'editados'];
 
@@ -71,3 +71,16 @@ export function sellar(u, antes, despues) {
   for (let i = (a.oficiales?.length || 0); i < (d.oficiales?.length || 0); i++) d.oficiales[i].autor = u.nombre;
   return d;
 }
+
+// Lo que se le envía a cada persona. Una planta solo recibe la necesidad, el inventario y las órdenes de sus propios productos:
+// el resto no viaja por la red aunque la pantalla no lo muestre. Los demás roles reciben el estado completo.
+export function filtrarParaUsuario(u, estado) {
+  if (!estado || u?.rol !== 'planta') return estado;
+  const propios = new Set((estado.cfg?.products || []).filter((p) => plantaDeProducto(estado.cfg, p.id) === u.planta).map((p) => p.id));
+  const pick = (o) => (o ? Object.fromEntries(Object.entries(o).filter(([k]) => propios.has(k))) : o);
+  const delProducto = (o) => (o ? Object.fromEntries(Object.entries(o).filter(([k]) => propios.has(k.split('|')[0]) || propios.has(k.split('|')[1]))) : o);
+  const limpiar = (c) => (c ? { ...c, need: pick(c.need), inventory: pick(c.inventory), orders: pick(c.orders), stock: pick(c.stock), adjustments: delProducto(c.adjustments), editados: undefined } : c);
+  return { ...estado, cfg: limpiar(estado.cfg), oficiales: (estado.oficiales || []).map((o) => ({ ...o, cfg: limpiar(o.cfg), plan: pick(o.plan) })), versions: [], scenarios: [], enviado: null };
+}
+// Lo único que una planta puede devolver: sus confirmaciones y el historial. El resto del estado real se conserva intacto.
+export const mezclarDePlanta = (real, enviado) => ({ ...real, confirmaciones: enviado.confirmaciones, history: enviado.history });

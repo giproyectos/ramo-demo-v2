@@ -14,7 +14,9 @@ Esta pantalla lleva la franja «Datos de ejemplo»: los datos son modelados, no 
 | 6 | Capacidad y programación | Ir a la semana 7 (promoción de Chocoramo). Alternativas de «Chocoramo». | «No cabe con los turnos normales. La opción que lo resuelve son horas extra, y esas piden aprobación de una persona.» |
 | 7 | Plan de producción | **Cargar archivo** → `ejemplos/ramo_datos_con_cambios.xlsx`. | «Antes de aplicar muestra qué cambia: la demanda de Chocoramo x5, el inventario de Ramito, una orden y el calendario.» Cancelar o aplicar. |
 
-Extras si hay tiempo: **Resumen para la reunión** (se imprime o se descarga como documento), los **pesos de costo** en Configuración, cargar un archivo con fechas posteriores (propone un nuevo horizonte y avisa lo que se descarta), **Versiones oficiales** (pasar a Oficial y comparar v1 con v2), **Confirmación de plantas**, **Abrir semana siguiente**.
+Extras si hay tiempo: **Resumen para la reunión** (se imprime o se descarga como documento), los **pesos de costo** en Configuración, cargar un archivo con fechas posteriores (propone un nuevo horizonte y avisa lo que se descarta), **Versiones oficiales** (pasar a Oficial y comparar v1 con v2), **Confirmación de plantas**, **Abrir semana siguiente**, el recorrido de estados (enviar a Distribución → cargar ajustes → ver «Cambios frente a lo que enviaste» → Ajustado → Oficial), y la alerta de cuadrilla compartida (Configuración → ponerle el mismo nombre de cuadrilla a Bloques y a Maíz).
+
+La app pide un nombre al entrar (sin servidor): escribe el de quien presenta; queda en el historial.
 
 ## Datos de ejemplo que sostienen el guion
 

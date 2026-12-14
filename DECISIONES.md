@@ -115,6 +115,20 @@ La carga de Excel usa un formato propio (cuatro hojas: necesidad, inventario_y_o
 - Los colores `--mut`, `--ok`, `--warn` y `--gray` se oscurecieron para cumplir el contraste.
 - «Última carga» se muestra como fuente + fecha de la última acción del historial; el historial guarda la fecha como texto, no como hora real.
 
+## Revisión del 14 de diciembre («Arreglos»)
+
+- **A1 · «Sin ritmo» ya no se ve como «Cabe».** `weekSummary` devuelve `estado`: `cabe`, `nocabe` o `sincalcular` (gris, símbolo «?»), más la lista `sinRitmo`. Si hay rojo y además falta un ritmo, se muestra el rojo y se avisa aparte el ritmo faltante. El titular, la franja de semanas, el encabezado del plan y el resumen de la reunión usan los tres veredictos.
+- **A2 · Los estados del plan están amarrados a una acción.** Enviar a Distribución guarda una copia (`enviado`: fecha, autor, nota, plan por producto y día) y descarga el archivo. «Ajustado» exige revisar los cambios frente a lo enviado (también salen al cargar un archivo) o declarar que Distribución no cambió nada. Se puede devolver un estado con causa obligatoria. Cada paso queda en el historial con el nombre real. Pasar de estado exige no tener cambios en el borrador.
+- **A3 · Validación única** (`src/validacion.js`, sin DOM) para pantalla, carga de archivo y servidor: necesidad y órdenes ≥ 0 y ≤ 100 millones, ritmo > 0 o vacío, turnos enteros de 0 a 6, factor > 0, prioridad entera ≥ 1, pesos ≥ 0. El **inventario sí puede ser negativo** (es lo que quedó sin cubrir la semana anterior), con el mismo tope en valor absoluto. Un valor más de 10 veces mayor que el máximo de los 28 días vecinos pide confirmación («¿Seguro?»). El servidor responde 400 con el motivo. Los campos de cantidad usan texto con separador de miles (1.250) y leen la convención de Colombia.
+- **B1 · Autor.** Sin servidor, la app pide el nombre una vez por sesión y lo usa en el historial; ninguna entrada dice «Producción» por defecto.
+- **B2 · Archivo para Distribución.** Una hoja por semana (producto, familia, unidad, días, total, sin cubrir), la hoja `sin_cubrir` y, si hay versión anterior (lo enviado o la oficial previa), la hoja `diferencias`. También se descarga una versión oficial con la misma estructura. La estructura sigue siendo provisional hasta tener el Excel real (pregunta D2).
+- **B3 · Servidor.** Una planta solo recibe necesidad, inventario y órdenes de sus productos; lo que guarda se mezcla con el estado real (solo confirmaciones e historial). El bloqueo de inicio de sesión tiene dos candados: usuario y dirección (5 fallos) y usuario a secas (20 fallos), así un intruso en otra dirección no deja fuera a la persona de siempre. Con `RAMO_PROXY=1` se usa la primera dirección de `X-Forwarded-For`.
+- **B4.** La última semana del horizonte lleva una nota: depende de datos que todavía no están cargados.
+- **B5.** Cada alternativa dice qué queda sin cubrir (por producto, dentro de su familia) y avisa si traslada el faltante a otro producto.
+- **B6.** Ante un conflicto (409), antes de recargar se guarda tu plan como versión anterior y tu borrador como escenario.
+- **C.** La cuadrilla de cada línea se edita en Configuración: para ver la alerta de «una cuadrilla en dos líneas a la vez» basta poner el mismo nombre a Bloques y a Maíz (no se dejó así en el ejemplo porque la alerta saldría en todas las semanas y taparía la historia del guion). La promoción de S7 se recalibró de +35 % a +18 % para que la historia tenga salida; es un dato de ejemplo y así se dice en la demo.
+- **Pendiente de Ramo** (sección 5 del documento): D1 a D12.
+
 ## Comportamientos a tener presentes
 - El saldo usa lo que **cabe**, no lo planificado (ejemplo del martes festivo: rojo desde el jueves).
 - Dentro de una ventana, las órdenes en curso se restan completas aunque entren más tarde que la necesidad del primer día (fórmula de 6.3); por eso puede verse un saldo negativo el día de la corrida si la orden llega después.

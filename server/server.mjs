@@ -6,7 +6,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { validarCambio, sellar, puede, ROLES } from '../src/permisos.js';
+import { validarCambio, sellar, puede, ROLES, filtrarParaUsuario, mezclarDePlanta } from '../src/permisos.js';
+import { validarCfg } from '../src/validacion.js';
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json' };
@@ -19,7 +20,7 @@ const nuevoUsuario = ({ usuario, nombre, rol, planta = '', clave }) => {
 };
 const publico = (u) => ({ usuario: u.usuario, nombre: u.nombre, rol: u.rol, planta: u.planta, activo: u.activo });
 
-export function crearServidor({ dataDir, raiz = path.join(AQUI, '..'), adminClave, bloqueoMs = 60000, maxFallos = 5, ttlMs = 8 * 3600 * 1000, maxBytes = 30 * 1024 * 1024 } = {}) {
+export function crearServidor({ dataDir, raiz = path.join(AQUI, '..'), adminClave, bloqueoMs = 60000, maxFallos = 5, confiarProxy = false, ttlMs = 8 * 3600 * 1000, maxBytes = 30 * 1024 * 1024 } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   const fU = path.join(dataDir, 'usuarios.json'), fE = path.join(dataDir, 'estado.json'), fA = path.join(dataDir, 'auditoria.jsonl');
   const leer = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
@@ -34,7 +35,9 @@ export function crearServidor({ dataDir, raiz = path.join(AQUI, '..'), adminClav
     escribir(fU, usuarios);
   }
   let est = leer(fE) || { rev: 0, estado: null, por: '', cuando: '' };
-  const sesiones = new Map(), fallos = new Map();
+  const sesiones = new Map(), fallos = new Map(), fallosUsuario = new Map();
+  const vista = (u, e) => (e.estado ? { ...e, estado: filtrarParaUsuario(u, e.estado) } : e);
+  const ipDe = (req) => (confiarProxy && req.headers['x-forwarded-for'] ? String(req.headers['x-forwarded-for']).split(',')[0].trim() : req.socket.remoteAddress);
 
   const json = (res, code, obj) => { const b = JSON.stringify(obj); res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); res.end(b); };
   const cuerpo = (req) => new Promise((ok, mal) => {
@@ -56,16 +59,19 @@ export function crearServidor({ dataDir, raiz = path.join(AQUI, '..'), adminClav
     if (m === 'GET' && ruta === '/api/salud') return json(res, 200, { servidor: true });
     if (m === 'POST' && ruta === '/api/login') {
       const b = await cuerpo(req), nombre = String(b.usuario || '').trim().toLowerCase(), clave = String(b.clave || '');
-      const k = nombre + '|' + req.socket.remoteAddress, f = fallos.get(k);
-      if (f && f.hasta > Date.now()) return json(res, 429, { error: 'Demasiados intentos. Espera un momento e inténtalo de nuevo.' });
+      // Dos candados: por usuario y dirección (frena a quien adivina) y por usuario a secas, con un umbral 4 veces mayor
+      // (frena un ataque repartido). Así un intruso no deja fuera a la persona de siempre cuando entra desde otra dirección.
+      const k = nombre + '|' + ipDe(req), f = fallos.get(k), fu = fallosUsuario.get(nombre);
+      if ((f && f.hasta > Date.now()) || (fu && fu.hasta > Date.now())) return json(res, 429, { error: 'Demasiados intentos. Espera un momento e inténtalo de nuevo.' });
       const u = usuarios.find((x) => x.usuario === nombre);
       const bueno = u && u.activo && crypto.timingSafeEqual(Buffer.from(hashClave(clave, u.sal), 'hex'), Buffer.from(u.hash, 'hex'));
       if (!bueno) {
         const n = (f?.n || 0) + 1; fallos.set(k, { n, hasta: n >= maxFallos ? Date.now() + bloqueoMs : 0 });
+        const nu = (fu?.n || 0) + 1; fallosUsuario.set(nombre, { n: nu, hasta: nu >= maxFallos * 4 ? Date.now() + bloqueoMs : 0 });
         auditar({ evento: 'login_fallido', usuario: nombre });
         return json(res, 401, { error: 'Usuario o clave incorrectos.' });
       }
-      fallos.delete(k);
+      fallos.delete(k); fallosUsuario.delete(nombre);
       const token = crypto.randomBytes(32).toString('hex');
       sesiones.set(token, { usuario: u.usuario, exp: Date.now() + ttlMs });
       auditar({ evento: 'login', usuario: u.usuario });
@@ -76,17 +82,21 @@ export function crearServidor({ dataDir, raiz = path.join(AQUI, '..'), adminClav
     const { u } = ses;
     if (m === 'POST' && ruta === '/api/logout') { sesiones.delete(ses.token); return json(res, 200, { ok: true }); }
     if (m === 'GET' && ruta === '/api/yo') return json(res, 200, { usuario: publico(u) });
-    if (m === 'GET' && ruta === '/api/estado') return json(res, 200, est);
+    if (m === 'GET' && ruta === '/api/estado') return json(res, 200, vista(u, est));
     if (m === 'PUT' && ruta === '/api/estado') {
       const b = await cuerpo(req);
-      if (b.rev !== est.rev) return json(res, 409, { error: 'Otra persona cambió el plan mientras trabajabas.', ...est });
-      const v = validarCambio(u, est.estado, b.estado);
+      if (b.rev !== est.rev) return json(res, 409, { error: 'Otra persona cambió el plan mientras trabajabas.', ...vista(u, est) });
+      const porPlanta = u.rol === 'planta' && est.estado;
+      const v = validarCambio(u, porPlanta ? filtrarParaUsuario(u, est.estado) : est.estado, b.estado);
       if (!v.ok) { auditar({ evento: 'cambio_rechazado', usuario: u.usuario, motivo: v.motivo }); return json(res, 403, { error: v.motivo }); }
-      const sellado = sellar(u, est.estado, b.estado);
+      const nuevo = porPlanta ? mezclarDePlanta(est.estado, b.estado) : b.estado;
+      const malos = validarCfg(nuevo?.cfg);
+      if (malos.length) { auditar({ evento: 'cambio_invalido', usuario: u.usuario, motivo: malos[0] }); return json(res, 400, { error: `Valores no válidos: ${malos.slice(0, 5).join(' · ')}` }); }
+      const sellado = sellar(u, est.estado, nuevo);
       est = { rev: est.rev + 1, estado: sellado, por: u.nombre, cuando: new Date().toISOString() };
       escribir(fE, est);
       auditar({ evento: 'cambio', usuario: u.usuario, rol: u.rol, rev: est.rev, claves: v.cambios });
-      return json(res, 200, est);
+      return json(res, 200, vista(u, est));
     }
     if (ruta.startsWith('/api/usuarios')) {
       if (!puede(u.rol, 'usuarios')) return json(res, 403, { error: 'Solo Administración gestiona usuarios.' });
@@ -150,7 +160,7 @@ export function crearServidor({ dataDir, raiz = path.join(AQUI, '..'), adminClav
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const dataDir = process.env.RAMO_DATA || path.join(AQUI, '..', 'data');
-  const { server, claveInicial } = crearServidor({ dataDir, adminClave: process.env.RAMO_ADMIN_CLAVE });
+  const { server, claveInicial } = crearServidor({ dataDir, adminClave: process.env.RAMO_ADMIN_CLAVE, confiarProxy: process.env.RAMO_PROXY === '1' });
   const port = +(process.env.PORT || 8080), host = process.env.HOST || '127.0.0.1';
   server.listen(port, host, () => {
     console.log(`Ramo demo en http://${host}:${port}  (datos en ${dataDir})`);

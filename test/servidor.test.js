@@ -62,6 +62,49 @@ test('Todos leen el plan publicado', async () => {
   for (const t of ['alejandro', 'daniel', 'jefe.bloques']) assert.equal((await llamar('GET', '/api/estado', null, tokens[t])).json.rev, 1);
 });
 
+test('A3: el servidor rechaza con 400 valores imposibles (negativos, texto, enormes, turnos raros)', async () => {
+  const cur = (await llamar('GET', '/api/estado', null, tokens.miguel)).json;
+  const casos = [
+    ['necesidad negativa', (e) => { e.cfg.need.bloque['2026-12-07'].cedi = -5; }],
+    ['necesidad de un billón', (e) => { e.cfg.need.bloque['2026-12-07'].cedi = 1e12; }],
+    ['necesidad en texto', (e) => { e.cfg.need.bloque['2026-12-07'].cedi = 'abc'; }],
+    ['ritmo «abc»', (e) => { e.cfg.lines.bloques.ritmo = 'abc'; }],
+    ['ritmo cero', (e) => { e.cfg.lines.bloques.ritmo = 0; }],
+    ['turnos fraccionarios', (e) => { e.cfg.lines.bloques.turnos[0] = 1.5; }],
+  ];
+  for (const [nombre, f] of casos) {
+    const e = clone(cur.estado); f(e);
+    const r = await llamar('PUT', '/api/estado', { rev: cur.rev, estado: e }, tokens.miguel);
+    assert.equal(r.status, 400, nombre);
+    assert.match(r.json.error, /no válidos/i, nombre);
+  }
+  assert.equal((await llamar('GET', '/api/estado', null, tokens.miguel)).json.rev, cur.rev, 'nada se guardó');
+});
+
+test('B3: una planta solo recibe la necesidad, inventario y órdenes de sus productos (no de otras plantas)', async () => {
+  const comp = (await llamar('GET', '/api/estado', null, tokens.miguel)).json.estado, mia = (await llamar('GET', '/api/estado', null, tokens['jefe.bloques'])).json.estado;
+  assert.ok(Object.keys(comp.cfg.need).length > 3);
+  assert.deepEqual(Object.keys(mia.cfg.need).sort(), ['bloque', 'ramito', 'torta']);
+  assert.ok(Object.keys(mia.cfg.inventory).every((k) => ['bloque', 'ramito', 'torta'].includes(k)) && Object.keys(mia.cfg.inventory).length > 0);
+  assert.equal(mia.cfg.need['choco-u'], undefined);
+  assert.deepEqual(mia.versions, []); assert.deepEqual(mia.scenarios, []);
+  assert.equal(JSON.stringify(mia).includes('Maíz picante') && JSON.stringify(mia.cfg.need).includes('picante'), false);
+});
+
+test('B3: lo que una planta guarda no borra del servidor la necesidad de las demás', async () => {
+  const cur = (await llamar('GET', '/api/estado', null, tokens['jefe.bloques'])).json;
+  const e = clone(cur.estado); e.history.unshift({ when: 'hoy', who: 'x', what: 'nota de planta', causa: 'Prueba' });
+  const r = await llamar('PUT', '/api/estado', { rev: cur.rev, estado: e }, tokens['jefe.bloques']);
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  const completo = (await llamar('GET', '/api/estado', null, tokens.miguel)).json.estado;
+  assert.ok(completo.cfg.need['choco-u'] && Object.keys(completo.cfg.need).length > 3, 'la necesidad de otras plantas sigue en el servidor');
+  assert.equal(completo.history[0].what, 'nota de planta');
+  assert.equal(completo.history[0].who, 'JEFE.BLOQUES');
+  // y no puede colar un cambio de necesidad ajena
+  const e2 = clone(r.json.estado); e2.cfg.need.bloque['2026-12-07'] = { cedi: 5 };
+  assert.equal((await llamar('PUT', '/api/estado', { rev: r.json.rev, estado: e2 }, tokens['jefe.bloques'])).status, 403);
+});
+
 test('Distribución cambia la necesidad, pero no el plan; Dirección no cambia nada', async () => {
   const cur = (await llamar('GET', '/api/estado', null, tokens.daniel)).json;
   const ok = clone(cur.estado); ok.cfg.need.bloque['2026-12-07'].cedi = 1500;
@@ -177,4 +220,18 @@ test('El estado sobrevive a reiniciar el servidor', async () => {
   assert.equal(e.rev, antes);
   assert.equal(s2.claveInicial, null); // no recrea al administrador
   await s2.close();
+});
+
+test('B3: un ataque repartido bloquea al usuario, pero uno desde otra dirección no deja fuera a la persona de siempre', async () => {
+  const srv2 = crearServidor({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'ramo2-')), raiz: RAIZ, adminClave: 'clave-admin-123', bloqueoMs: 400, maxFallos: 2, confiarProxy: true });
+  await new Promise((ok) => srv2.server.listen(0, '127.0.0.1', ok));
+  const b2 = `http://127.0.0.1:${srv2.server.address().port}`;
+  const login = (ip, clave) => fetch(b2 + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': ip }, body: JSON.stringify({ usuario: 'admin', clave }) }).then((r) => r.status);
+  try {
+    for (let i = 0; i < 2; i++) assert.equal(await login('10.0.0.9', 'mala' + i), 401);
+    assert.equal(await login('10.0.0.9', 'clave-admin-123'), 429, 'el atacante queda bloqueado en su dirección');
+    assert.equal(await login('10.0.0.5', 'clave-admin-123'), 200, 'el dueño entra desde otra dirección');
+    for (let i = 0; i < 8; i++) await login('10.0.1.' + i, 'mala' + i);
+    assert.equal(await login('10.0.0.5', 'clave-admin-123'), 429, 'si el ataque se reparte entre direcciones, se bloquea al usuario');
+  } finally { await srv2.close(); }
 });
