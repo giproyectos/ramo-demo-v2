@@ -13,7 +13,7 @@ export const puede = (rol, cap) => !!CAPS[rol]?.includes(cap);
 // Lo que se comparte entre personas. El borrador, la semana en pantalla, etc. son personales.
 export const COMPARTIDO = ['cfg', 'estado', 'sequences', 'seqName', 'scenarios', 'history', 'versions', 'source', 'oficiales', 'confirmaciones'];
 export const OPS_DATOS = ['need', 'inventory', 'orderAdd', 'orderDel', 'orderSet', 'corte'];
-export const DATOS_CFG = ['need', 'inventory', 'orders', 'corte'];
+export const DATOS_CFG = ['need', 'inventory', 'orders', 'corte', 'editados'];
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b);

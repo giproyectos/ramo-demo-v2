@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseNum, parseDate, parseUpload } from '../src/upload.js';
 import { buildExample, START } from '../src/data.js';
-import { addDays } from '../src/engine.js';
+import { addDays, applyOps } from '../src/engine.js';
 
 test('parseNum: números de Excel, decimales con punto o coma y miles con punto', () => {
   assert.equal(parseNum(812.5), 812.5);
@@ -78,4 +78,24 @@ test('Carga: un archivo sin ninguna hoja esperada da error y no cambia nada', ()
   assert.equal(errors.length, 1);
   assert.deepEqual(diff, []);
   assert.deepEqual(c, cfg);
+});
+
+test('Ediciones manuales: una carga que las pisa las lista aparte y quita la marca; lo que no cambia conserva la marca', () => {
+  const cfg = applyOps(buildExample(), [
+    { t: 'need', prod: 'bloque', date: START, flujo: 'cedi', val: 777, antes: 0 },
+    { t: 'inventory', prod: 'ramito', val: 1, antes: 4000 },
+  ]);
+  assert.ok(cfg.editados[`need|bloque|${START}|cedi`] && cfg.editados['inv|ramito']);
+  const r = parseUpload({
+    necesidad: [{ producto: 'Bloque', fecha: START, flujo: 'cedi', cantidad: 5000 }],
+    inventario_y_ordenes: [{ producto: 'Ramito', tipo: 'inventario', fecha: START, cantidad: 1 }],
+  }, cfg);
+  assert.equal(r.pisadas.length, 1);
+  assert.match(r.pisadas[0], /Necesidad de Bloque.*editado a mano \(777\).*5\.000/);
+  assert.equal(r.c.editados[`need|bloque|${START}|cedi`], undefined);
+  assert.equal(r.c.editados['inv|ramito'], 1);
+});
+
+test('Ediciones manuales: deshacer (no aplicar la operación) no deja marca', () => {
+  assert.equal(buildExample().editados, undefined);
 });

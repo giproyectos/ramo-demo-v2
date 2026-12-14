@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compute, applyOps, alternativas, familiasConRojo, scheduleSet, describeOp, weekSummary, addDays, LIMITES } from '../src/engine.js';
+import { compute, applyOps, alternativas, familiasConRojo, scheduleSet, describeOp, weekSummary, addDays, LIMITES, costoAlternativa } from '../src/engine.js';
 import { buildExample, START } from '../src/data.js';
 
 const D = (n) => addDays(START, n);
@@ -101,4 +101,28 @@ test('Corrida adicional: agrega un día de producción sin quitar los existentes
   const s = scheduleSet(cfg, 'bloque');
   assert.ok(s.has(D(0)) && s.has(D(1)) && s.has(D(3)));
   assert.match(describeOp({ t: 'addRun', prod: 'bloque', date: D(3) }, cfg), /Bloque: corrida adicional el jueves/);
+});
+
+test('Costo comparable: +1 turno de 8 h = 8 × 3 = 24 con los pesos por defecto, y cambia con los pesos editados', () => {
+  const cfg = festivoMartes();
+  const a = alternativas(cfg, 0, { familia: BLOQUES }).lista[0];
+  assert.deepEqual(a.costo, { extra: 8, sinCubrir: 0, adelantado: 0, secuencia: 0, total: 24 });
+  const b = alternativas({ ...cfg, costos: { extra: 10 } }, 0, { familia: BLOQUES }).lista[0];
+  assert.equal(b.costo.total, 80);
+});
+
+test('Costo: cambios de secuencia pesan 0,5 y días adelantados 1 (cada semana de stock objetivo = 7 días)', () => {
+  const alt = { personalHoras: 0, ops: [{ t: 'move' }, { t: 'invert' }, { t: 'stock' }, { t: 'stock' }] };
+  assert.deepEqual(costoAlternativa(buildExample(), alt, 2), { extra: 0, sinCubrir: 2, adelantado: 14, secuencia: 2, total: 2 * 12 + 14 + 1 });
+});
+
+test('Con más tipos que lugares, la lista combina criterios distintos (A, B, C) y marca el de menor costo', () => {
+  const cfg = festivoMartes();
+  const completa = alternativas(cfg, 0, { familia: BLOQUES, max: 10 }).lista;
+  assert.ok(completa.length >= 3, 'hay al menos 3 tipos para escoger');
+  const r = alternativas(cfg, 0, { familia: BLOQUES, max: 2 }).lista;
+  assert.equal(r.length, 2);
+  assert.equal(new Set(r.map((x) => JSON.stringify(x.ops))).size, 2, 'sin duplicados');
+  const letras = r.flatMap((x) => x.criterios.map((c) => c.letra));
+  assert.ok(letras.includes('A') && letras.includes('B') && letras.includes('C') && letras.includes('$'));
 });

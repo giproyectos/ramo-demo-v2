@@ -278,17 +278,18 @@ export function applyOp(cfg, op) {
     case 'adjust': (c.adjustments ||= {})[op.prod + '|' + op.date] = { delta: op.delta, motivo: op.motivo }; break;
     case 'stock': { const s = ((c.stock ||= {})[op.prod] ||= {}); (s.weeks ||= {})[op.week] = op.val; break; }
     case 'need': {
+      (c.editados ||= {})[`need|${op.prod}|${op.date}|${op.flujo}`] = 1;
       const byDate = ((c.need ||= {})[op.prod] ||= {});
       const f = { cedi: 0, hd: 0, export: 0, innov: 0, ...(byDate[op.date] || {}) };
       f[op.flujo] = Math.max(0, op.val);
       if (Object.values(f).every((v) => !v)) delete byDate[op.date]; else byDate[op.date] = f;
       break;
     }
-    case 'inventory': (c.inventory ||= {})[op.prod] = op.val; break;
-    case 'orderAdd': ((c.orders ||= {})[op.prod] ||= []).push({ date: op.date, qty: op.qty }); break;
-    case 'orderDel': { const l = (c.orders ||= {})[op.prod] || []; const i = l.findIndex((o) => o.date === op.date && o.qty === op.qty); if (i >= 0) l.splice(i, 1); break; }
-    case 'orderSet': { const l = (c.orders ||= {})[op.prod] || []; const o = l.find((x) => x.date === op.date && x.qty === op.antes); if (o) o.qty = op.qty; break; }
-    case 'corte': c.corte = op.val; break;
+    case 'inventory': (c.inventory ||= {})[op.prod] = op.val; (c.editados ||= {})[`inv|${op.prod}`] = 1; break;
+    case 'orderAdd': (c.editados ||= {})[`ord|${op.prod}`] = 1; ((c.orders ||= {})[op.prod] ||= []).push({ date: op.date, qty: op.qty }); break;
+    case 'orderDel': { (c.editados ||= {})[`ord|${op.prod}`] = 1; const l = (c.orders ||= {})[op.prod] || []; const i = l.findIndex((o) => o.date === op.date && o.qty === op.qty); if (i >= 0) l.splice(i, 1); break; }
+    case 'orderSet': { (c.editados ||= {})[`ord|${op.prod}`] = 1; const l = (c.orders ||= {})[op.prod] || []; const o = l.find((x) => x.date === op.date && x.qty === op.antes); if (o) o.qty = op.qty; break; }
+    case 'corte': c.corte = op.val; (c.editados ||= {}).corte = 1; break;
     case 'param': // cambio de configuración (ritmo, factor, prioridad)
       if (op.what === 'ritmo') c.lines[op.id].ritmo = op.val;
       else if (op.what === 'factor') c.products.find((p) => p.id === op.id).factor = op.val;
@@ -377,6 +378,35 @@ export function rollWeek(cfg, { copiarUltima = true } = {}) {
   for (const k of Object.keys(c.adjustments || {})) if (!futuro(k.split('|')[1])) delete c.adjustments[k];
   for (const pid of Object.keys(c.stock || {})) for (const w of Object.keys(c.stock[pid].weeks || {})) if (!futuro(w)) delete c.stock[pid].weeks[w];
   return c;
+}
+
+// Mueve el horizonte a otra semana de inicio (siempre lunes), con otro número de semanas (4 a 26) y otra fecha de corte.
+// Lo que tiene fecha y cae fuera del nuevo horizonte se descarta y se cuenta; lo que cae dentro se conserva.
+// No toca el inventario: la carga que sigue trae el inventario de la nueva fecha de corte.
+export function reencuadrar(cfg, inicio, { nWeeks = cfg.nWeeks, corte = inicio } = {}) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(inicio) || wd(inicio) !== 0) throw new Error('La semana de inicio debe ser un lunes.');
+  if (!Number.isInteger(nWeeks) || nWeeks < 4 || nWeeks > 26) throw new Error('El horizonte va de 4 a 26 semanas.');
+  const c = clone(cfg), fin = addDays(inicio, nWeeks * 7 - 1), dentro = (d) => d >= inicio && d <= fin;
+  const desc = { necesidad: 0, ordenes: 0, calendario: 0, secuencias: 0, turnos: 0, ajustes: 0, stock: 0 };
+  c.startDate = inicio; c.nWeeks = nWeeks; c.corte = corte;
+  for (const p of c.products) {
+    const next = {};
+    for (const [d, f] of Object.entries(c.need[p.id] || {})) if (dentro(d)) next[d] = f; else desc.necesidad++;
+    c.need[p.id] = next;
+    const ord = c.orders[p.id] || [];
+    c.orders[p.id] = ord.filter((o) => dentro(o.date)); desc.ordenes += ord.length - c.orders[p.id].length;
+  }
+  const cal = c.calendar || []; c.calendar = cal.filter((e) => dentro(e.date)); desc.calendario = cal.length - c.calendar.length;
+  c.scheduleEdits = (c.scheduleEdits || []).map((e) => {
+    const r = (e.remove || []).filter(dentro), a = (e.add || []).filter(dentro);
+    desc.secuencias += (e.remove || []).length - r.length + (e.add || []).length - a.length;
+    return { ...e, remove: r, add: a };
+  }).filter((e) => e.remove.length || e.add.length);
+  for (const l of Object.keys(c.turnosByDate || {})) for (const d of Object.keys(c.turnosByDate[l])) if (!dentro(d)) { delete c.turnosByDate[l][d]; desc.turnos++; }
+  for (const k of Object.keys(c.adjustments || {})) if (!dentro(k.split('|')[1])) { delete c.adjustments[k]; desc.ajustes++; }
+  for (const pid of Object.keys(c.stock || {})) for (const w of Object.keys(c.stock[pid].weeks || {})) if (!dentro(w)) { delete c.stock[pid].weeks[w]; desc.stock++; }
+  for (const k of Object.keys(c.editados || {})) { const f = k.split('|')[2]; if (f && /^\d{4}-/.test(f) && !dentro(f)) delete c.editados[k]; }
+  return { c, descartados: desc, total: Object.values(desc).reduce((x, y) => x + y, 0) };
 }
 
 // ---------- Alternativas calculadas ----------
@@ -517,6 +547,18 @@ function generar(cfg, res, week, familia) {
   return out;
 }
 
+// Costo comparable de una alternativa (RF-07). Los pesos son supuestos editables en Configuración, no verdades.
+export const COSTOS = { extra: 3, sinCubrir: 12, adelantado: 1, secuencia: 0.5 };
+const OPS_SECUENCIA = ['move', 'swapDays', 'swapProds', 'invert', 'sequence', 'addRun'];
+export function costosDe(cfg) { return { ...COSTOS, ...(cfg.costos || {}) }; }
+// horas extra, horas sin cubrir (horas de línea por encima de la capacidad que quedan), días adelantados y cambios de secuencia.
+export function costoAlternativa(cfg, alt, horasSinCubrir) {
+  const w = costosDe(cfg);
+  const comp = { extra: alt.personalHoras || 0, sinCubrir: horasSinCubrir, adelantado: alt.ops.filter((o) => o.t === 'stock').length * 7, secuencia: alt.ops.filter((o) => OPS_SECUENCIA.includes(o.t)).length };
+  const total = comp.extra * w.extra + comp.sinCubrir * w.sinCubrir + comp.adelantado * w.adelantado + comp.secuencia * w.secuencia;
+  return { ...comp, total: Math.round(total * 100) / 100 };
+}
+
 // familia: nombre de la familia a resolver (por defecto, la primera con rojo)
 export function alternativas(cfg, week, { familia, max = 3 } = {}) {
   const base = compute(cfg);
@@ -530,11 +572,25 @@ export function alternativas(cfg, week, { familia, max = 3 } = {}) {
     const noEmpeora = m.hRed <= mb.hRed && m.hOver <= mb.hOver + 1e-6;
     if (!mejora || !noEmpeora) continue;
     buenas.push({ ...c, antes: { redDays: mb.w.redDays, over: r2(mb.w.over), unmet: mb.w.unmet }, despues: { redDays: m.w.redDays, over: r2(m.w.over), unmet: m.w.unmet },
+      costo: costoAlternativa(cfg, c, r2(m.w.over)),
       resuelve: !m.w.red, score: [m.w.redDays, r2(m.w.over), m.hRed, r2(m.hOver), c.personalHoras || 0, c.ops.length] });
   }
   const cmp = (x, y) => { for (let i = 0; i < x.score.length; i++) if (x.score[i] !== y.score[i]) return x.score[i] - y.score[i]; return 0; };
   buenas.sort(cmp);
-  const lista = [], tipos = new Set();
-  for (const b of buenas) { if (tipos.has(b.tipo)) continue; tipos.add(b.tipo); lista.push(b); if (lista.length === max) break; }
+  // Una por tipo (la mejor de cada tipo). Con más tipos que lugares se eligen tres criterios distintos (RF-07):
+  // A menos cambios, B menos horas extra, C menos inventario adelantado; se completa con el menor costo.
+  const porTipo = [], tipos = new Set();
+  for (const b of buenas) { if (tipos.has(b.tipo)) continue; tipos.add(b.tipo); porTipo.push(b); }
+  const peso = (x) => x.costo.total, orden = (f) => (x, y) => f(x) - f(y) || peso(x) - peso(y);
+  const criterios = [['A', 'Menos cambios', orden((x) => x.ops.length)], ['B', 'Menos horas extra', orden((x) => x.costo.extra)], ['C', 'Menos inventario adelantado', orden((x) => x.costo.adelantado)]];
+  const lista = porTipo.length <= max ? [...porTipo] : [];
+  if (!lista.length) {
+    const pool = porTipo.some((x) => x.resuelve) ? porTipo.filter((x) => x.resuelve) : porTipo;
+    for (const [, , f] of criterios) { const c = [...pool].sort(f).find((x) => !lista.includes(x)); if (c) lista.push(c); }
+    for (const c of [...porTipo].sort((x, y) => peso(x) - peso(y))) { if (lista.length >= max) break; if (!lista.includes(c)) lista.push(c); }
+  }
+  // Etiquetas: qué criterio gana cada alternativa dentro de la lista mostrada.
+  for (const [letra, nombre, f] of criterios) { const g = [...lista].sort(f)[0]; if (g) (g.criterios ||= []).push({ letra, nombre }); }
+  const minCosto = Math.min(...lista.map(peso)); lista.forEach((x) => { if (peso(x) === minCosto) (x.criterios ||= []).push({ letra: '$', nombre: 'Menor costo' }); });
   return { familia: fam, familias, base: mb, lista, evaluadas: cands.length };
 }

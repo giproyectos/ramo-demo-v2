@@ -81,6 +81,13 @@ try {
   const t7 = await alt();
   ok(t7.includes('Extender horas') && t7.includes('aprobación'), 'paso 6: ofrece horas extra y avisa que requieren aprobación');
 
+  // RF-14: el resumen para la reunión se descarga como documento
+  await pg.click('[data-act="resumen"]');
+  const [dl] = await Promise.all([pg.waitForEvent('download'), pg.click('#rz-dl')]);
+  const txt = readFileSync(await dl.path(), 'utf8');
+  ok(dl.suggestedFilename().endsWith('.html') && txt.includes('Capacidad y programación') && txt.includes('Por familia') && txt.includes('DATOS DE EJEMPLO'), 'RF-14: el resumen se descarga con familias, pendientes y decisiones');
+  await pg.click('#m-cancel');
+
   // Paso 7 · cargar archivos: ejemplo oficial, y uno con decimales, fecha de Excel y fila fuera de horizonte
   await pg.click('[data-tab="plan"]'); await pg.click('[data-act="load"]');
   await pg.setInputFiles('#f-file', join(raiz, 'ejemplos/ramo_datos_con_cambios.xlsx')); await pg.waitForSelector('#up-out h3');
@@ -94,7 +101,23 @@ try {
   if (process.env.VERBOSO) console.log(up);
   ok(/1\.250,5|1\.251|1\.250/.test(up) && !/12\.505/.test(up), 'paso 7: «1.250,5» se lee como 1250,5 (no ×10) y la fecha de Excel se entiende');
   ok(/fuera de las 13 semanas/.test(up), 'paso 7: la fila fuera de horizonte se avisa');
+  // RF-01: un archivo con fechas 4 semanas después propone un nuevo horizonte y avisa lo que se descarta
+  const wb2 = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb2, XLSX.utils.json_to_sheet([{ producto: 'Bloque', fecha: '2027-01-04', flujo: 'cedi', cantidad: 2000 }]), 'necesidad');
+  const tmp2 = join(mkdtempSync(join(tmpdir(), 'ramo-')), 'enero.xlsx'); writeFileSync(tmp2, XLSX.write(wb2, { type: 'buffer', bookType: 'xlsx' }));
+  await pg.setInputFiles('#f-file', tmp2); await pg.waitForSelector('#up-out h3');
+  ok((await pg.inputValue('#f-ini')) === '2027-01-04', 'RF-01: la semana de inicio por defecto es el lunes de la fecha más antigua del archivo');
+  up = await pg.locator('#up-out').innerText();
+  ok(up.includes('Nuevo horizonte') && /Se descartan \d+ cambios con fecha fuera/.test(up), 'RF-01: avisa cuántos cambios con fecha se descartan');
+  await pg.fill('#f-nsem', '4'); await pg.press('#f-nsem', 'Tab');
+  ok((await pg.locator('#up-out').innerText()).includes('4 semanas'), 'RF-01: el número de semanas es editable');
   await pg.click('#m-cancel');
+
+  // RF-03: lo editado a mano se marca como «editado»
+  await pg.click('[data-tab="datos"]');
+  const celda = pg.locator('[data-need]').first(); const v0 = +(await celda.inputValue());
+  await celda.fill(String(v0 + 123)); await celda.press('Tab');
+  ok((await pg.locator('[data-need].editado').count()) === 1, 'RF-03: la celda editada queda marcada «editado»');
+  await pg.click('[data-act="discard"]');
 
   // Persistencia
   await pg.reload(); await pg.waitForSelector('.banner');

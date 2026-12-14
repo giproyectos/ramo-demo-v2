@@ -141,10 +141,26 @@ export function parseUpload(sheets, cfg) {
     if (JSON.stringify(c.calendar) !== JSON.stringify(cfg.calendar)) diff.push(`Calendario: ${c.calendar.length} eventos (antes ${cfg.calendar.length}).`);
   }
 
+  // Ediciones manuales (RF-03) que esta carga va a sobrescribir: se avisan aparte y dejan de estar marcadas.
+  const pisadas = [], ed = cfg.editados || {}, nom = (id) => c.products.find((x) => x.id === id)?.nombre || id;
+  if (cfg.editados) c.editados = { ...ed };
+  for (const key of Object.keys(ed)) {
+    const [tipo, pid, d, fl] = key.split('|');
+    let antes, despues, que;
+    if (tipo === 'need') { antes = cfg.need[pid]?.[d]?.[fl] || 0; despues = c.need[pid]?.[d]?.[fl] || 0; que = `Necesidad de ${nom(pid)} (${fl}) ${dshort(d)}`; }
+    else if (tipo === 'inv') { antes = cfg.inventory[pid] || 0; despues = c.inventory[pid] || 0; que = `Inventario de ${nom(pid)}`; }
+    else if (tipo === 'ord') { antes = JSON.stringify(cfg.orders[pid] || []); despues = JSON.stringify(c.orders[pid] || []); que = `Órdenes en curso de ${nom(pid)}`; }
+    else if (tipo === 'corte') { antes = cfg.corte; despues = c.corte; que = 'Fecha de corte'; }
+    else continue;
+    if (antes !== despues) {
+      pisadas.push(tipo === 'ord' ? `${que}: la carga reemplaza lo que editaste a mano` : `${que}: editado a mano (${tipo === 'corte' ? antes : N(antes)}), la carga lo cambia a ${tipo === 'corte' ? despues : N(despues)}`);
+      delete c.editados[key];
+    }
+  }
   if (missing.size) errors.unshift(`Productos que no existen (se omiten sus filas): ${[...missing].join(', ')}`);
   for (const [hoja, n] of Object.entries(outside))
     errors.unshift(`Hoja ${hoja}: ${n} fila${n > 1 ? 's' : ''} con fecha fuera de las ${cfg.nWeeks} semanas (${dshort(cfg.startDate)} al ${dshort(last)}); se omite${n > 1 ? 'n' : ''}.`);
   const noRate = c.products.filter((p) => !c.lines[p.linea].ritmo).map((p) => p.nombre);
   if (noRate.length) diff.push(`Sin ritmo (se cargan, pero su carga quedará «sin ritmo»): ${noRate.join(', ')}`);
-  return { c, errors, diff };
+  return { c, errors, diff, pisadas };
 }

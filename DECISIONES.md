@@ -100,9 +100,10 @@ La carga de Excel usa un formato propio (cuatro hojas: necesidad, inventario_y_o
 
 ## Especificación de la fase 2 (11 dic): estado
 
-- **Hecho:** RF-01 (horizonte móvil, abrir semana siguiente), RF-03 (edición de datos), RF-04 (guion, `?demo=guion`, S7 con solución), RF-05 (`npm run test:e2e`), RF-07 (alternativas; los costos son supuestos), RF-08 (recorte solo entre productos que corren el mismo día y línea), RF-09, RF-10, RF-11 y RF-12 (usuarios y servidor).
-- **Pendiente de datos o de decisión:** RF-00 (decidir el modelo de reparto con Producción: se mantiene la ventana de cobertura mientras tanto), RF-02 (formato real de Ramo), RF-06 en lo de licencia, RF-13 (salida a SAP) y RF-14 (reportes exportables).
-- **Diferencia con la especificación:** el costo de las alternativas no usa todavía la fórmula con pesos editables de RF-07; ordena por horas que faltan, horas extra y cambios.
+- **Hecho:** RF-01 (semana de inicio, corte y número de semanas al cargar; lo de fuera de horizonte se descarta con recuento), RF-03 (edición de datos; lo editado se marca «editado» y la carga avisa si lo va a pisar), RF-04, RF-05 (`npm run test:e2e`), RF-07 (alternativas con costo de pesos editables en Configuración, criterios A/B/C, «Ver efecto» sobre la grilla y «Cargar como borrador»), RF-08, RF-09, RF-10, RF-11, RF-12, RF-14 (resumen para la reunión: imprimir/PDF o descargar documento).
+- **Pendiente de datos o de decisión:** RF-00 (decidir el modelo de reparto con Producción; mientras tanto se mantiene la ventana de cobertura), RF-02 (formato real de Ramo), licencia (la define GI Proyectos) y RF-13 (salida a SAP, fase 3: el formato lo define Ramo).
+- **Costo de las alternativas:** `horas extra × 3 + horas por encima de la capacidad × 12 + días adelantados × 1 + cambios de secuencia × 0,5`. Son supuestos, no costos de Ramo. «Días adelantados» cuenta 7 por cada semana de stock objetivo que se sube.
+- Las alternativas se escogen así: la mejor de cada tipo; si hay más tipos que lugares, una por criterio (A menos cambios, B menos horas extra, C menos inventario adelantado), completando por menor costo.
 - La promoción de S7 se bajó de +35 % a +18 % para que la historia tenga una salida razonable.
 
 ## Comportamientos a tener presentes

@@ -88,3 +88,5 @@ td.cur,th.cur{background:#fffbe8}
 .alt button{align-self:flex-start;margin-top:3px}
 .login{max-width:340px;margin:70px auto;background:#fff;border:1px solid var(--line);border-radius:10px;padding:22px}
 .login h1{font-size:17px;margin:0 0 12px;color:var(--brand)}.login label{display:block;margin:10px 0 3px;font-size:12px;color:var(--mut)}.login input{width:100%}
+
+.editado { background: #fff3c4; border-color: #e0b000; }

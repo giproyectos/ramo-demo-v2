@@ -1,6 +1,7 @@
-import { compute, applyOps, repeatOps, describeOp, weekSummary, alerts, stockValue, addDays, wd, scheduleSet, rollWeek, alternativas, familiasConRojo, ALT_TIPOS, DIAS, DIAS_LARGO, FLUJO_NOMBRE, fmt } from './engine.js';
+import { compute, applyOps, repeatOps, describeOp, weekSummary, alerts, stockValue, addDays, wd, scheduleSet, rollWeek, reencuadrar, alternativas, familiasConRojo, ALT_TIPOS, DIAS, DIAS_LARGO, FLUJO_NOMBRE, fmt, costosDe, COSTOS } from './engine.js';
 import { buildExample, weekPattern } from './data.js';
-import { parseUpload } from './upload.js';
+import { parseUpload, parseDate } from './upload.js';
+import { datosReunion, htmlReunion } from './reporte.js';
 import { puede, ROLES, COMPARTIDO, OPS_DATOS } from './permisos.js';
 import { hayServidor, llamar, guardarToken, hayToken } from './servidor.js';
 import { crearOficial, siguienteNumero, compararVersiones, etiqueta } from './versiones.js';
@@ -58,18 +59,20 @@ function sinPermiso(cap) {
   toast(`Tu rol (${ROLES[USO.usuario.rol]}) no permite esta acción.`);
   return true;
 }
-const draftCfg = () => applyOps(S.cfg, S.ops);
+const draftCfg = () => applyOps(S.cfg, S.prev ? [...S.ops, ...S.prev.ops] : S.ops);
 let res, cfg;
 function recalc() { cfg = draftCfg(); res = compute(cfg); }
 const wStart = (w = S.week) => addDays(cfg.startDate, w * 7);
 const prod = (id) => cfg.products.find((p) => p.id === id);
 const families = () => [...new Set(cfg.products.map((p) => p.familia))];
 const locked = () => S.estado === 3;
+const ed = (k) => (cfg.editados?.[k] ? ' class="editado" title="Editado a mano; se avisa si una carga lo va a pisar"' : '');
 
 function toast(m) { const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => (t.hidden = true), 2600); }
 const LOCK_MSG = 'Semana oficial: solo lectura. Crea una nueva versión para cambiarla.';
 function blocked(cap = 'plan') { if (sinPermiso(cap)) return true; if (!locked()) return false; toast(LOCK_MSG); return true; }
 function pushOp(op) {
+  S.prev = null;
   if (blocked(OPS_DATOS.includes(op.t) ? 'datos' : 'plan')) return;
   S.ops.push(op); S.redo = []; render();
 }
@@ -96,8 +99,13 @@ function render() {
   save();
 }
 
+function previewBar() {
+  return S.prev ? `<div class="draft" style="background:#fff7e0;border-color:#e0b000"><b>Vista previa (no aplicada): ${esc(S.prev.titulo)}</b><span style="flex:1"></span>
+    <button data-act="prev-load">Cargar como borrador</button><button data-act="prev-off">Salir de la vista previa</button></div>` : '';
+}
 function draftBar() {
   const n = S.ops.length;
+  if (S.prev) return previewBar();
   if (!n) return `<div class="draft empty">Sin cambios en borrador. Todo lo que muevas queda aquí hasta que lo apliques.
     <span style="flex:1"></span><button data-act="redo" ${S.redo.length ? '' : 'disabled'}>Rehacer</button>
     <button data-act="scen-open" ${S.scenarios.length ? '' : 'disabled'}>Comparar escenarios (${S.scenarios.length})</button></div>`;
@@ -325,9 +333,11 @@ function altCard() {
   else if (!hit.lista.length) body = `<p class="small">No encontré un cambio simple que mejore ${esc(fam)} sin empeorar otras semanas (se probaron ${hit.evaluadas}). Puedes combinar dos cambios, por ejemplo turno y horas extra, o revisar la secuencia a mano.</p>`;
   else body = `<p class="small muted">Antes: ${ef(hit.base.w)}.</p>` + hit.lista.map((a, i) => `
     <div class="alt"><div><span class="chip ${a.resuelve ? 'verde' : 'amarillo'}">${a.resuelve ? 'Lo resuelve' : 'Mejora, no lo resuelve'}</span> <span class="chip sinritmo">${ALT_TIPOS[a.tipo]}</span>${a.requiereAprobacion ? ' <span class="chip rojo">requiere aprobación</span>' : ''}</div>
+      ${(a.criterios || []).map((c) => `<span class="chip verde" title="Criterio ${c.letra}">${c.letra === '$' ? '' : c.letra + ' · '}${esc(c.nombre)}</span>`).join(' ')}
       <b>${esc(a.titulo)}</b><div class="small muted">${esc(a.detalle)}</div>
       <div class="small">Después: ${ef(a.despues)}</div>
-      <button data-alt-try="${i}">Probar en el borrador</button></div>`).join('');
+      <div class="small muted">Costo ${N(a.costo.total)} (${H1(a.costo.extra)} h extra, ${H1(a.costo.sinCubrir)} h por encima, ${a.costo.adelantado} días adelantados, ${a.costo.secuencia} cambio${a.costo.secuencia === 1 ? '' : 's'} de secuencia · ${a.ops.length} cambio${a.ops.length === 1 ? '' : 's'}). Pesos supuestos: se editan en Configuración.</div>
+      <button data-alt-view="${i}">Ver efecto</button> <button data-alt-try="${i}">Cargar como borrador</button></div>`).join('');
   return `<div class="card"><h3>Alternativas</h3>
     <div style="display:flex;gap:6px;margin-bottom:6px"><select data-alt-fam style="flex:1">${fams.map((f) => `<option ${f === fam ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select><button data-act="alt-find">${hit ? 'Recalcular' : 'Buscar alternativas'}</button></div>${body}</div>`;
 }
@@ -360,24 +370,24 @@ function datosView() {
   for (const p of cfg.products) {
     if (p.familia !== last) { last = p.familia; rows += `<tr class="fam"><td colspan="9">${esc(p.familia)}</td></tr>`; }
     const tot = days.reduce((s, _, i) => s + res.rows[p.id][a + i].need, 0);
-    rows += `<tr><td>${esc(p.nombre)} <span class="muted small">${esc(p.unidadCom || '')}</span></td>${days.map((d, i) => `<td><input type="number" min="0" step="any" data-need="${p.id}|${d}" value="${res.rows[p.id][a + i].flows[fl]}"></td>`).join('')}<td><b>${N(tot)}</b></td></tr>`;
+    rows += `<tr><td>${esc(p.nombre)} <span class="muted small">${esc(p.unidadCom || '')}</span></td>${days.map((d, i) => `<td><input type="number" min="0" step="any" data-need="${p.id}|${d}"${ed(`need|${p.id}|${d}|${fl}`)} value="${res.rows[p.id][a + i].flows[fl]}"></td>`).join('')}<td><b>${N(tot)}</b></td></tr>`;
   }
   const ords = cfg.products.flatMap((p) => (cfg.orders[p.id] || []).map((o) => ({ p, o }))).sort((x, y) => x.o.date.localeCompare(y.o.date));
   const last0 = addDays(cfg.startDate, cfg.nWeeks * 7 - 1);
   return `<div class="bar"><button data-week="${Math.max(0, w - 1)}">‹</button><b>Semana ${w + 1} · del ${dshort(wStart())}</b><button data-week="${Math.min(cfg.nWeeks - 1, w + 1)}">›</button>
       <span class="muted small">Los cambios quedan en el borrador y se aplican con causa, como cualquier otro.</span><span class="sp"></span>
-      <label>Fecha de corte <input type="date" data-corte value="${cfg.corte}"></label><button data-act="load">Cargar archivo</button></div>
+      <label>Fecha de corte <input type="date" data-corte${ed('corte')} value="${cfg.corte}"></label><button data-act="load">Cargar archivo</button></div>
     <div class="sec" style="padding-top:0"><h2 style="margin-top:4px">Necesidad por día</h2>
     <div class="bar" style="padding:0 0 6px"><label>Flujo <select data-flujo>${Object.entries(FLUJO_NOMBRE).map(([k, n]) => `<option value="${k}" ${k === fl ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       <span class="muted small">Se edita un flujo a la vez; el total semanal suma los cuatro. Hard Discount y exportación son bajo pedido.</span></div>
     <div class="card scroll"><table><thead><tr><th>Producto</th>${days.map((d, i) => `<th style="text-align:center">${DIAS[i]}<br><small class="muted">${dshort(d)}</small></th>`).join('')}<th>Total semana</th></tr></thead><tbody>${rows}</tbody></table></div>
     <h2>Inventario disponible en planta</h2>
     <p class="muted small">Producto terminado en planta al corte del ${dshort(cfg.corte)}. No incluye el inventario del CEDI. Un valor negativo es pendiente por cubrir que viene de la semana anterior.</p>
-    <div class="card scroll"><table><thead><tr><th>Producto</th><th>Inventario</th></tr></thead><tbody>${cfg.products.map((p) => `<tr><td>${esc(p.nombre)}</td><td><input type="number" step="any" data-inv="${p.id}" value="${cfg.inventory[p.id] || 0}"></td></tr>`).join('')}</tbody></table></div>
+    <div class="card scroll"><table><thead><tr><th>Producto</th><th>Inventario</th></tr></thead><tbody>${cfg.products.map((p) => `<tr><td>${esc(p.nombre)}</td><td><input type="number" step="any" data-inv="${p.id}"${ed(`inv|${p.id}`)} value="${cfg.inventory[p.id] || 0}"></td></tr>`).join('')}</tbody></table></div>
     <h2>Órdenes en curso</h2>
     <p class="muted small">Producción lanzada que todavía no entra (el pendiente del corte va aquí, una sola vez). Solo se aceptan fechas del ${dshort(cfg.startDate)} al ${dshort(last0)}.</p>
     <div class="card scroll"><table><thead><tr><th>Producto</th><th>Fecha</th><th>Cantidad</th><th></th></tr></thead><tbody>
-    ${ords.map(({ p, o }) => `<tr><td>${esc(p.nombre)}</td><td style="text-align:left">${cap(DIAS_LARGO[wd(o.date)])} ${dshort(o.date)}</td><td><input type="number" min="0" step="any" data-ord="${p.id}|${o.date}|${o.qty}" value="${o.qty}"></td><td><button data-orddel="${p.id}|${o.date}|${o.qty}">Quitar</button></td></tr>`).join('') || '<tr><td colspan="4" class="muted">No hay órdenes en curso.</td></tr>'}
+    ${ords.map(({ p, o }) => `<tr><td>${esc(p.nombre)}</td><td style="text-align:left">${cap(DIAS_LARGO[wd(o.date)])} ${dshort(o.date)}</td><td><input type="number" min="0" step="any" data-ord="${p.id}|${o.date}|${o.qty}"${ed(`ord|${p.id}`)} value="${o.qty}"></td><td><button data-orddel="${p.id}|${o.date}|${o.qty}">Quitar</button></td></tr>`).join('') || '<tr><td colspan="4" class="muted">No hay órdenes en curso.</td></tr>'}
     <tr><td><select id="o-prod">${cfg.products.map((p) => `<option value="${p.id}">${esc(p.nombre)}</option>`).join('')}</select></td><td><input type="date" id="o-date" min="${cfg.startDate}" max="${last0}" value="${wStart()}"></td><td><input type="number" min="0" step="any" id="o-qty" placeholder="cantidad"></td><td><button data-act="ord-add">Agregar</button></td></tr></tbody></table></div></div>
     <div class="layout" style="grid-template-columns:1fr;padding-top:0"><div class="side">${changesCard()}</div></div>`;
 }
@@ -405,6 +415,10 @@ function confView() {
   <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap"><select data-rule-prod>${c.products.map((p) => `<option value="${p.id}">${esc(p.nombre)}</option>`).join('')}</select>
     <select data-rule-dia>${DIAS_LARGO.map((d, i) => `<option value="${i}">${d}</option>`).join('')}</select><button data-act="rule-dia">Prohibir ese día</button>
     <select data-rule-p2>${c.products.map((p) => `<option value="${p.id}">${esc(p.nombre)}</option>`).join('')}</select><button data-act="rule-mismo">No correr el mismo día que el de la izquierda</button></div>
+  <h2>Costo de las alternativas</h2>
+  <p class="muted small">Pesos con los que se compara cada alternativa. Son supuestos para discutir con Producción, no costos reales de Ramo.</p>
+  <div style="display:flex;gap:10px;flex-wrap:wrap">${[['extra', 'Hora extra'], ['sinCubrir', 'Hora por encima de la capacidad'], ['adelantado', 'Día de inventario adelantado'], ['secuencia', 'Cambio de secuencia']].map(([k, n]) => `<label class="small">${n}<br><input type="number" step="any" min="0" data-costo="${k}" value="${costosDe(c)[k]}" style="width:110px"></label>`).join('')}
+  <button data-act="costos-reset" style="align-self:flex-end">Valores por defecto</button></div>
   <h2>Versiones anteriores</h2>
   <p class="muted small">Cada carga de archivo y cada «Crear nueva versión» guardan lo que había antes. Restaurar deja la versión actual guardada en esta lista.</p>
   <table><thead><tr><th>Cuándo</th><th>Origen</th><th></th></tr></thead><tbody>${S.versions.map((v, i) => `<tr><td>${esc(v.when)}</td><td style="white-space:normal;text-align:left">${esc(v.source)}</td><td><button data-restore="${i}">Restaurar</button></td></tr>`).reverse().join('') || '<tr><td colspan="3" class="muted">Todavía no hay versiones guardadas.</td></tr>'}</tbody></table>
@@ -449,6 +463,10 @@ function bind() {
     }
     if ((el = g('[data-usr-toggle]'))) { const [u, a] = el.dataset.usrToggle.split('|'); return patchUsuario(u, { activo: a === '1' }); }
     if ((el = g('[data-usr-clave]'))) return modalClaveUsuario(el.dataset.usrClave);
+    if ((el = g('[data-alt-view]'))) {
+      const a = S.alt?.data?.lista?.[+el.dataset.altView]; if (!a) return;
+      S.prev = { titulo: a.titulo, ops: JSON.parse(JSON.stringify(a.ops)) }; return render();
+    }
     if ((el = g('[data-alt-try]'))) {
       if (blocked()) return;
       const a = S.alt?.data?.lista?.[+el.dataset.altTry]; if (!a) return;
@@ -480,6 +498,13 @@ function bind() {
       else S.cfg.products.find((p) => p.id === id).prioridad = val || 1;
       S.history.unshift({ when: now(), who: 'Producción', what: `Configuración: ${what} de ${id} = ${val ?? 'sin ritmo'}`, causa: 'Configuración' });
       return render();
+    }
+    if (t.matches('[data-costo]')) {
+      if (blocked()) return render();
+      const k = t.dataset.costo, val = +t.value;
+      if (!Number.isFinite(val) || val < 0) { toast('El peso debe ser un número mayor o igual a cero.'); return render(); }
+      (S.cfg.costos ||= {})[k] = val; S.alt = null;
+      S.history.unshift({ when: now(), who: 'Producción', what: `Peso de costo «${k}» = ${val}`, causa: 'Configuración' }); return render();
     }
     if (t.matches('[data-netted]')) { S.cfg.ordersNetted = t.checked; S.history.unshift({ when: now(), who: 'Producción', what: `Órdenes ya descontadas en la necesidad: ${t.checked ? 'sí' : 'no'}`, causa: 'Configuración' }); return render(); }
   };
@@ -588,6 +613,7 @@ function capDe(a) {
   return 'plan';
 }
 function act(a) {
+  if (S.prev && !a.startsWith('prev-')) S.prev = null;
   const v = (s) => $(s)?.value;
   if (['seq-change', 'parada', 'apply', 'load', 'ord-add', 'rule-dia', 'rule-mismo', 'mv', 'qty', 'adj-plan', 'so-apply', 'undo', 'redo', 'discard'].includes(a) && blocked(capDe(a))) return;
   if (['estado', 'nueva-version', 'roll', 'seq-save', 'scen-save'].includes(a) && sinPermiso('plan')) return;
@@ -622,6 +648,9 @@ function act(a) {
         : { metodo: 'cobertura', periodos: v('[data-so-per]').split(/[,;\s]+/).filter(Boolean).map(Number).filter((x) => !isNaN(x)), diasPeriodo: +v('[data-so-dp]') || 21, diasCobertura: +v('[data-so-dc]') || 0 };
       return pushOp({ t: 'stock', prod: sp.prod, week: wStart(sp.week), val });
     }
+    case 'costos-reset': { if (blocked()) return; S.cfg.costos = { ...COSTOS }; S.alt = null; S.history.unshift({ when: now(), who: 'Producción', what: 'Pesos de costo restablecidos a los valores por defecto', causa: 'Configuración' }); return render(); }
+    case 'prev-off': S.prev = null; return render();
+    case 'prev-load': { if (blocked()) return; S.ops.push(...S.prev.ops); S.redo = []; S.prev = null; toast('Alternativa en el borrador. Revisa el efecto y aplica con causa.'); return render(); }
     case 'alt-find': {
       const fam = $('[data-alt-fam]')?.value;
       const data = alternativas(cfg, S.week, { familia: fam });
@@ -738,7 +767,17 @@ function modalResumen() {
     const unmet = cfg.products.filter((p) => p.familia === f).reduce((s, p) => s + res.rows[p.id].slice(a, a + 7).reduce((q, r) => q + r.sinCubrir, 0), 0);
     return `<tr><td>${esc(f)}</td><td>${av ? Math.round((req / av) * 100) : 0} %</td><td>${N(unmet)}</td><td>${H1(Math.max(0, av - req))} h</td><td>${H1(over)} h</td></tr>`;
   }).join('');
-  openModal(`<h2>Resumen para la reunión · semana ${w + 1} (${dshort(wStart())})</h2><table><thead><tr><th>Familia</th><th>% de capacidad usada</th><th>Unidades por fuera</th><th>Espacio libre</th><th>Horas extra requeridas</th></tr></thead><tbody>${rows}</tbody></table>`, null);
+  openModal(`<h2>Resumen para la reunión · semana ${w + 1} (${dshort(wStart())})</h2><table><thead><tr><th>Familia</th><th>% de capacidad usada</th><th>Unidades por fuera</th><th>Espacio libre</th><th>Horas extra requeridas</th></tr></thead><tbody>${rows}</tbody></table>
+    <p class="small muted">Documento listo para proyectar: incluye familias, pendientes y las últimas decisiones.</p>
+    <button id="rz-print">Imprimir o guardar como PDF</button> <button id="rz-dl">Descargar documento</button>`, null);
+  const html = () => htmlReunion(datosReunion({ cfg, res, week: w, estado: ESTADOS[S.estado], oficiales: S.oficiales, history: S.history, source: S.source, ops: S.ops.length }));
+  $('#rz-print').onclick = () => {
+    const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;width:0;height:0;border:0'; document.body.appendChild(f);
+    f.srcdoc = html(); f.onload = () => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch { toast('El navegador no permitió imprimir. Usa «Descargar documento».'); } setTimeout(() => f.remove(), 60000); };
+  };
+  $('#rz-dl').onclick = () => {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([html()], { type: 'text/html' })); a.download = `resumen_semana_${w + 1}.html`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  };
 }
 
 function restoreVersion(i) {
@@ -764,7 +803,7 @@ function exportPlan() {
 }
 function templateWB() {
   const wb = XLSX.utils.book_new(), c = S.cfg, rows = [['producto', 'fecha', 'cantidad', 'flujo']];
-  for (const p of c.products) for (const [d, f] of Object.entries(c.need[p.id] || {}).slice(0, 14)) for (const k of ['cedi', 'hd', 'export', 'innov']) if (f[k]) rows.push([p.id, d, f[k], k]);
+  for (const p of c.products) for (const [d, f] of Object.entries(c.need[p.id] || {})) for (const k of ['cedi', 'hd', 'export', 'innov']) if (f[k]) rows.push([p.id, d, f[k], k]);
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'necesidad');
   const inv = [['producto', 'tipo', 'fecha', 'cantidad']];
   for (const p of c.products) { if (c.inventory[p.id]) inv.push([p.id, 'inventario', c.corte, c.inventory[p.id]]); for (const o of c.orders[p.id] || []) inv.push([p.id, 'orden', o.date, o.qty]); }
@@ -774,24 +813,57 @@ function templateWB() {
   return wb;
 }
 function modalCarga() {
+  const c0 = S.cfg;
   openModal(`<h2>Cargar archivo</h2><p class="small muted">Excel con cuatro hojas: <code>necesidad</code>, <code>inventario_y_ordenes</code>, <code>ritmos_y_turnos</code>, <code>calendario</code>. Mientras llega el formato real de Ramo puedes partir de la plantilla.</p>
-    <button id="tpl">Descargar plantilla</button> <input type="file" id="f-file" accept=".xlsx,.xls,.csv" style="margin-left:8px;width:auto"><div id="up-out"></div>`, null);
+    <button id="tpl">Descargar plantilla</button> <input type="file" id="f-file" accept=".xlsx,.xls,.csv" style="margin-left:8px;width:auto">
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin:10px 0" class="small">
+      <label>Semana de inicio (lunes)<br><input type="date" id="f-ini" value="${c0.startDate}"></label>
+      <label>Fecha de corte<br><input type="date" id="f-cor" value="${c0.corte}"></label>
+      <label>Semanas (4 a 26)<br><input type="number" id="f-nsem" min="4" max="26" value="${c0.nWeeks}" style="width:90px"></label></div>
+    <div id="up-out"></div>`, null);
   $('#tpl').onclick = () => XLSX.writeFile(templateWB(), 'plantilla_ramo.xlsx');
+  let hojas = null, nombre = '';
+  const mondayOf = (d) => addDays(d, -wd(d));
+  const recalcular = () => {
+    const out = $('#up-out'); if (!hojas) return;
+    const ini = $('#f-ini').value, cor = $('#f-cor').value || ini, n = +$('#f-nsem').value;
+    let base = S.cfg, desc = null;
+    const cambia = ini !== c0.startDate || n !== c0.nWeeks || cor !== c0.corte;
+    try { if (cambia) { const r = reencuadrar(S.cfg, ini, { nWeeks: n, corte: cor }); base = r.c; desc = r; } }
+    catch (e) { out.innerHTML = `<ul class="err"><li>${esc(e.message)}</li></ul>`; return; }
+    const { c, errors, diff, pisadas } = parseUpload(hojas, base);
+    const dn = desc?.descartados;
+    out.innerHTML = `${cambia ? `<h3>Nuevo horizonte</h3><p class="small">Semana 1 = ${dshort(ini)}, corte ${dshort(cor)}, ${n} semanas. Lo anterior queda en «Versiones anteriores».${desc.total ? `<br><b>Se descartan ${desc.total} cambios con fecha fuera del nuevo horizonte</b> (necesidad ${dn.necesidad}, órdenes ${dn.ordenes}, calendario ${dn.calendario}, secuencias ${dn.secuencias}, turnos ${dn.turnos}, ajustes ${dn.ajustes}, stock objetivo ${dn.stock}).` : ''}</p>` : ''}
+      ${errors.length ? `<h3>Errores (${errors.length})</h3><ul class="err">${errors.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+      ${pisadas.length ? `<h3>Va a pisar ediciones manuales (${pisadas.length})</h3><ul class="err">${pisadas.slice(0, 20).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+      <h3>Qué cambia frente a la versión anterior (${diff.length})</h3><ul>${diff.slice(0, 40).map((x) => `<li>${esc(x)}</li>`).join('') || '<li class="muted">Sin diferencias.</li>'}</ul>${diff.length > 40 ? `<div class="muted small">… y ${diff.length - 40} más.</div>` : ''}
+      <button class="primary" id="up-apply" ${diff.length || cambia ? '' : 'disabled'}>Aplicar (se conserva la versión anterior)</button>`;
+    const ap = $('#up-apply');
+    if (ap) ap.onclick = () => {
+      if (blocked()) return;
+      if (cambia && S.ops.length) return toast('Aplica o descarta los cambios del borrador antes de cambiar el horizonte.');
+      S.versions.push({ when: now(), cfg: clone(S.cfg), source: S.source }); S.cfg = c; S.source = 'Archivo ' + nombre;
+      if (cambia) { S.week = 0; S.alt = null; }
+      S.history.unshift({ when: now(), who: 'Producción', what: `Carga de ${nombre} (${diff.length} diferencias${cambia ? `; horizonte desde ${dshort(ini)}, ${n} semanas` : ''})`, causa: 'Carga' });
+      closeModal(); render(); toast('Archivo cargado');
+    };
+  };
+  ['#f-ini', '#f-cor', '#f-nsem'].forEach((q) => ($(q).onchange = recalcular));
   $('#f-file').onchange = async (e) => {
     const f = e.target.files[0]; if (!f) return;
     const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
     const rowsOf = (n) => (wb.Sheets[n] ? XLSX.utils.sheet_to_json(wb.Sheets[n], { defval: null, raw: true }) : null);
-    const { c, errors, diff } = parseUpload({ necesidad: rowsOf('necesidad'), inventario_y_ordenes: rowsOf('inventario_y_ordenes'), ritmos_y_turnos: rowsOf('ritmos_y_turnos'), calendario: rowsOf('calendario') }, S.cfg), out = $('#up-out');
-    out.innerHTML = `${errors.length ? `<h3>Errores (${errors.length})</h3><ul class="err">${errors.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
-      <h3>Qué cambia frente a la versión anterior (${diff.length})</h3><ul>${diff.slice(0, 40).map((x) => `<li>${esc(x)}</li>`).join('') || '<li class="muted">Sin diferencias.</li>'}</ul>${diff.length > 40 ? `<div class="muted small">…y ${diff.length - 40} más</div>` : ''}
-      <button class="primary" id="up-apply" ${diff.length ? '' : 'disabled'}>Aplicar (se conserva la versión anterior)</button>`;
-    const ap = $('#up-apply');
-    if (ap) ap.onclick = () => {
-      if (blocked()) return;
-      S.versions.push({ when: now(), cfg: clone(S.cfg), source: S.source }); S.cfg = c; S.source = 'Archivo ' + f.name;
-      S.history.unshift({ when: now(), who: 'Producción', what: `Carga de ${f.name} (${diff.length} diferencias)`, causa: 'Carga' });
-      closeModal(); render(); toast('Archivo cargado');
-    };
+    hojas = { necesidad: rowsOf('necesidad'), inventario_y_ordenes: rowsOf('inventario_y_ordenes'), ritmos_y_turnos: rowsOf('ritmos_y_turnos'), calendario: rowsOf('calendario') };
+    nombre = f.name;
+    // Por defecto: el lunes de la semana de la fecha más antigua del archivo (necesidad; si no hay, cualquier otra hoja con fechas).
+    const fechas = (hs) => hs.flatMap((h) => (hojas[h] || []).map((r) => parseDate(r.fecha)).filter(Boolean));
+    const todas = fechas(['necesidad']).length ? fechas(['necesidad']) : fechas(['inventario_y_ordenes', 'calendario']);
+    if (todas.length) {
+      const ini = mondayOf(todas.sort()[0]);
+      $('#f-ini').value = ini;
+      $('#f-cor').value = ini === c0.startDate ? c0.corte : ini;
+    }
+    recalcular();
   };
 }
 
