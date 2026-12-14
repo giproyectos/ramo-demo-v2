@@ -7,19 +7,19 @@ import { datosReunion, htmlReunion, esc } from '../src/reporte.js';
 const festivo = () => applyOps(buildExample(), [{ t: 'cal', entry: { date: addDays(START, 1), line: 'bloques', tipo: 'festivo', horas: null, nota: '' } }]);
 const base = (cfg, extra = {}) => ({ cfg, res: compute(cfg), week: 0, estado: 'Ajustado', oficiales: [], history: [], source: 'Datos de ejemplo', ...extra });
 
-test('Resumen: semana en verde no tiene pendientes y dice que todo cabe', () => {
+test('Resumen: semana en verde no tiene sinCubrir y dice que todo cabe', () => {
   const d = datosReunion(base(buildExample()));
-  assert.equal(d.pendientes.length, 0);
+  assert.equal(d.sinCubrir.length, 0);
   const h = htmlReunion(d);
   assert.match(h, /semana 1/);
   assert.match(h, /Todo cabe/);
   assert.match(h, /DATOS DE EJEMPLO/);
-  assert.match(h, /Sin pendientes/);
+  assert.match(h, /Nada sin cubrir/);
 });
 
 test('Resumen: con el festivo lista el pendiente de Bloque (2.800) y marca rojo', () => {
   const d = datosReunion(base(festivo()));
-  assert.equal(d.pendientes.reduce((s, x) => s + x.cantidad, 0), 2800);
+  assert.equal(d.sinCubrir.reduce((s, x) => s + x.cantidad, 0), 2800);
   const h = htmlReunion(d);
   assert.match(h, /Hay rojo/);
   assert.match(h, /<b>Bloque<\/b>.*2\.800/);

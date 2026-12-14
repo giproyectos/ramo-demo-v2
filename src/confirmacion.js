@@ -53,7 +53,7 @@ export function alertasConfirmacion(cfg, res, week, conf) {
       if (it.estado === 'por reconfirmar')
         out.push({ date: fecha, tipo: 'confirmacion', prod: it.prod, text: `${it.nombre}: el plan cambió después de que ${planta} confirmara (${n(it.planConfirmado)} → ${n(it.planeado)}). Hay que reconfirmar.` });
       else if (it.estado === 'parcial' && it.diff < 0)
-        out.push({ date: fecha, tipo: 'confirmacion', prod: it.prod, text: `${planta} confirmó ${n(it.confirmado)} de ${n(it.planeado)} de ${it.nombre}: faltan ${n(-it.diff)}. Segunda ronda.` });
+        out.push({ date: fecha, tipo: 'confirmacion', prod: it.prod, text: `${planta} confirmó ${n(it.confirmado)} de ${n(it.planeado)} de ${it.nombre}: quedan ${n(-it.diff)} sin confirmar. Segunda ronda.` });
     }
   return out;
 }

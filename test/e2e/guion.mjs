@@ -33,7 +33,7 @@ const pg = await (await b.newContext({ viewport: { width: 1500, height: 1000 }, 
 const errs = [];
 pg.on('pageerror', (e) => errs.push(e.message));
 pg.on('console', (m) => m.type() === 'error' && !m.location().url.endsWith('/api/salud') && errs.push(m.text() + ' ' + (m.location().url || '')));
-const alt = () => pg.locator('.side .card:has-text("Alternativas")').innerText();
+const alt = () => pg.locator('.side .card:has(h3:text-is("Alternativas"))').innerText();
 
 try {
   // Paso 1 · una semana sana
@@ -42,7 +42,31 @@ try {
   ok((await pg.locator('#app').innerText()).includes('S1'), 'S1 se muestra');
   await pg.click('[data-tab="cap"]');
   ok((await alt()).includes('No hay rojos'), 'paso 1: semana en verde, sin alternativas');
+  const ban = await pg.locator('.banner').innerText();
+  ok(ban.trim() === 'DATOS DE EJEMPLO', 'UX B1: el banner no repite «datos de ejemplo»');
+  const tit = await pg.locator('.titular').innerText();
+  ok(tit.includes('✓ Cabe') && tit.includes('Próxima semana que no cabe: S7'), 'UX A: el titular dice que cabe y cuál es la próxima semana que no cabe');
+  ok((await pg.locator('.titular').getAttribute('aria-live')) === 'polite', 'UX A: el titular se anuncia a lectores de pantalla');
+  ok((await pg.locator('.strip button').first().innerText()).includes('✓') && (await pg.locator('.strip button.rojo').first().innerText()).includes('✗'), 'UX B7: la franja de semanas lleva símbolo, no solo color');
+  await pg.click('[data-act="alt-find"]').catch(() => {});
+  await pg.click('.titular [data-week]'); 
+  ok(/S7|Semana 7/.test(await pg.locator('.titular').innerText()), 'UX A: «Ver S7» navega a la semana en rojo');
+  const tag = await pg.locator('[data-alert]').first().innerText();
+  ok(tag.includes('Exceso de carga') && tag.includes('Chocoramo') && tag.includes('sobre la capacidad'), 'UX D1: S7 muestra una alerta por causa, no una por día');
+  ok((await pg.locator('[data-alert]').count()) <= 2, 'UX D1: S7 muestra 1 o 2 grupos');
+  await pg.click('[data-alt-ir]');
+  ok((await alt()).includes('Extender horas'), 'UX D1: «Ver alternativas» del grupo calcula las alternativas');
+  await pg.click('[data-week="0"]').catch(async () => { await pg.click('.strip button >> nth=0'); });
+  const celdaCap = pg.locator('.cell[tabindex]').first();
+  await celdaCap.focus(); await pg.keyboard.press('ArrowRight');
+  ok(await pg.evaluate(() => document.activeElement?.classList.contains('cell')), 'UX teclado: las flechas mueven el foco entre celdas');
+  await pg.keyboard.press('Enter');
+  ok((await pg.locator('td.sel').count()) === 1, 'UX teclado: Enter selecciona la celda y abre su detalle');
   ok(!(await pg.url()).includes('demo=guion'), 'el parámetro de la URL se quita tras reiniciar');
+
+  // D3: doble clic en el Plan abre la semana en Capacidad
+  await pg.click('[data-tab="plan"]'); await pg.locator('[data-pc="bloque|0"]').dblclick();
+  ok((await pg.locator('.grid').count()) === 1, 'UX D3: doble clic en el Plan abre Capacidad y programación');
 
   // Paso 2 · festivo del martes en la línea de Bloques → rojo en Bloque
   await pg.click('[data-act="parada"]'); await pg.fill('#f-date', '2026-12-08'); await pg.selectOption('#f-line', 'bloques'); await pg.click('#m-ok');

@@ -107,6 +107,14 @@ La carga de Excel usa un formato propio (cuatro hojas: necesidad, inventario_y_o
 - Las alternativas se escogen así: la mejor de cada tipo; si hay más tipos que lugares, una por criterio (A menos cambios, B menos horas extra, C menos inventario adelantado), completando por menor costo.
 - La promoción de S7 se bajó de +35 % a +18 % para que la historia tenga una salida razonable.
 
+## Mejora de interfaz (documento «Boost UX/UI»)
+
+- **Hecho:** A (titular de la semana: veredicto, próxima semana que no cabe, estado de la carga y cambios sin aplicar; se anuncia a lectores de pantalla), B1 (el banner ya no repite «datos de ejemplo»), B3 (la pestaña de plantas ya está activa), B4 (saldo solo cuando no está en verde), B5 (números abreviados con el exacto al pasar el cursor), B6 (escala de rojo en tres intensidades en celdas, chips y franja), B7 (símbolos ✓/✗ en la franja), B8 (se conserva el desplazamiento al redibujar), B9 y D4 (el estado es una pastilla con tooltip de efectos y un botón al siguiente), B10 (dos acciones principales y el resto en «Más»), C (vocabulario único, `docs/VOCABULARIO.md` y una prueba que falla si vuelve un término retirado), D1 (alertas agrupadas por causa y gravedad, con «Ver alternativas»), D2 (detalle con el resumen primero y el desglose por corrida plegado), D3 (doble clic en el Plan abre Capacidad), D5 y D6 (ya hechos con RF-03 y RF-14).
+- **Accesibilidad:** celdas alcanzables con Tab, flechas para moverse, Enter para abrir el detalle, foco visible, `aria-label` en las celdas y en los botones de turnos, contraste mínimo 4,5:1 (prueba automática de los colores) y texto mínimo de 12 px. Aviso de «herramienta de escritorio» por debajo de 900 px.
+- **No hecho:** la medición con personas (sección 7 del documento) y la vista móvil de solo lectura. El redibujado sigue siendo con `innerHTML`; se conserva el desplazamiento, pero un campo en edición pierde el foco al redibujar.
+- Los colores `--mut`, `--ok`, `--warn` y `--gray` se oscurecieron para cumplir el contraste.
+- «Última carga» se muestra como fuente + fecha de la última acción del historial; el historial guarda la fecha como texto, no como hora real.
+
 ## Comportamientos a tener presentes
 - El saldo usa lo que **cabe**, no lo planificado (ejemplo del martes festivo: rojo desde el jueves).
 - Dentro de una ventana, las órdenes en curso se restan completas aunque entren más tarde que la necesidad del primer día (fórmula de 6.3); por eso puede verse un saldo negativo el día de la corrida si la orden llega después.

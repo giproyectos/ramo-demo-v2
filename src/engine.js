@@ -189,7 +189,7 @@ export function alerts(res, w) {
     const first = rs.find((r) => r.saldo < 0);
     if (first)
       out.push({ date: first.date, tipo: 'saldo', prod: p.id,
-        text: `${cap(DIAS_LARGO[wd(first.date)])}: ${p.nombre} no alcanza. Faltan ${f0(-first.saldo)} ${p.unidadCom || 'unidades'}.` });
+        text: `${cap(DIAS_LARGO[wd(first.date)])}: ${p.nombre} no cabe: ${f0(-first.saldo)} ${p.unidadCom || 'unidades'} sin cubrir.` });
     if (rs.some((r) => r.run && r.sinRitmo))
       out.push({ date: rs.find((r) => r.run && r.sinRitmo).date, tipo: 'sinritmo', prod: p.id,
         text: `${p.nombre} no tiene ritmo: no se puede calcular su carga.` });
@@ -474,7 +474,7 @@ function generar(cfg, res, week, familia) {
       const k = Math.min(need, Math.floor((LIMITES.horasDia - x.avail) / l.horasTurno + 1e-9));
       if (k < 1) continue;
       ops.push({ t: 'turnos', line: lid, date: x.date, turnos: cur + k }); horas += k * l.horasTurno;
-      det.push(`${cap1(dia(x.date))}: +${k} turno${k > 1 ? 's' : ''} (queda en ${cur + k})${k < need ? ', no alcanza para todo' : ''}`);
+      det.push(`${cap1(dia(x.date))}: +${k} turno${k > 1 ? 's' : ''} (queda en ${cur + k})${k < need ? ', no cubre todo' : ''}`);
     }
     if (ops.length) add('turno', `Agregar turno en ${l.nombre}`, det.join(' · '), ops, { personalHoras: horas });
   }
@@ -486,7 +486,7 @@ function generar(cfg, res, week, familia) {
       if (h <= 0) continue;
       total += h;
       ops.push({ t: 'cal', entry: { date: x.date, line: lid, tipo: 'extension', horas: h, nota: 'Alternativa: horas extra' } });
-      det.push(`${cap1(dia(x.date))}: +${h} h${h < x.req - x.avail - 1e-9 ? ', no alcanza para todo' : ''}`);
+      det.push(`${cap1(dia(x.date))}: +${h} h${h < x.req - x.avail - 1e-9 ? ', no cubre todo' : ''}`);
     }
     if (ops.length) add('horas', `Extender horas en ${cfg.lines[lid].nombre}`, det.join(' · '), ops, { requiereAprobacion: true, personalHoras: total });
   }

@@ -13,16 +13,16 @@ export function datosReunion({ cfg, res, week, estado, oficiales = [], history =
     const unmet = prods.reduce((s, p) => s + res.rows[p.id].slice(a, a + 7).reduce((q, r) => q + r.sinCubrir, 0), 0);
     return { familia: f, uso: av ? Math.round((req / av) * 100) : 0, libre: Math.max(0, av - req), extra, unmet };
   });
-  const pendientes = [];
-  for (const p of cfg.products) for (const r of res.rows[p.id].slice(a, a + 7)) if (r.sinCubrir > 0) pendientes.push({ producto: p.nombre, fecha: r.date, cantidad: r.sinCubrir, unidad: p.unidadCom || 'unidades' });
+  const sinCubrir = [];
+  for (const p of cfg.products) for (const r of res.rows[p.id].slice(a, a + 7)) if (r.sinCubrir > 0) sinCubrir.push({ producto: p.nombre, fecha: r.date, cantidad: r.sinCubrir, unidad: p.unidadCom || 'unidades' });
   return { semana: week + 1, inicio, fin: addDays(inicio, 6), estado, oficial: oficiales.length ? oficiales[oficiales.length - 1].n : null, fuente: source, ejemplo: /ejemplo/i.test(source),
-    borrador: ops, resumen: weekSummary(res, week), familias, pendientes, decisiones: history.slice(0, 5) };
+    borrador: ops, resumen: weekSummary(res, week), familias, sinCubrir, decisiones: history.slice(0, 5) };
 }
 
 export function htmlReunion(d) {
   const N = fmt.n, H = fmt.h;
   const fam = d.familias.map((f) => `<tr><td>${esc(f.familia)}</td><td class="n">${f.uso} %</td><td class="n">${H(f.libre)} h</td><td class="n ${f.extra > 0 ? 'mal' : ''}">${H(f.extra)} h</td><td class="n ${f.unmet > 0 ? 'mal' : ''}">${N(f.unmet)}</td></tr>`).join('');
-  const pend = d.pendientes.length ? d.pendientes.map((x) => `<li><b>${esc(x.producto)}</b>, ${esc(DIAS_LARGO[wd(x.fecha)])} ${dshort(x.fecha)}: ${N(x.cantidad)} ${esc(x.unidad)}</li>`).join('') : '<li class="ok">Sin pendientes.</li>';
+  const pend = d.sinCubrir.length ? d.sinCubrir.map((x) => `<li><b>${esc(x.producto)}</b>, ${esc(DIAS_LARGO[wd(x.fecha)])} ${dshort(x.fecha)}: ${N(x.cantidad)} ${esc(x.unidad)}</li>`).join('') : '<li class="ok">Nada sin cubrir.</li>';
   const dec = d.decisiones.length ? d.decisiones.map((h) => `<li>${esc(h.what)}<span class="m"> · ${esc(h.who)}${h.causa ? ' · ' + esc(h.causa) : ''} · ${esc(h.when)}</span></li>`).join('') : '<li class="m">Sin decisiones registradas.</li>';
   return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Resumen · semana ${d.semana}</title><style>
 @page{size:A4 landscape;margin:14mm}body{font:16px/1.4 system-ui,sans-serif;color:#1d2433;margin:0;padding:24px}
@@ -33,7 +33,7 @@ table{border-collapse:collapse;width:100%}th,td{padding:6px 10px;border-bottom:1
 <h1>Capacidad y programación · semana ${d.semana}</h1>
 <div class="m">Del ${dshort(d.inicio)} al ${dshort(d.fin)} · <span class="etq">${esc(d.estado)}${d.oficial ? ' · oficial v' + d.oficial : ''}</span>${d.resumen.red ? '<span class="etq mal">Hay rojo</span>' : '<span class="etq ok">Todo cabe</span>'}${d.borrador ? `<span class="etq">${d.borrador} cambio${d.borrador > 1 ? 's' : ''} sin aplicar</span>` : ''}</div>
 ${d.ejemplo ? '<div class="aviso">DATOS DE EJEMPLO: no son datos de Ramo.</div>' : ''}
-<h2>Por familia</h2><table><thead><tr><th>Familia</th><th class="n">Capacidad usada</th><th class="n">Espacio libre</th><th class="n">Horas extra requeridas</th><th class="n">Unidades por fuera</th></tr></thead><tbody>${fam}</tbody></table>
-<div class="col"><div><h2>Pendientes</h2><ul>${pend}</ul></div><div><h2>Últimas decisiones</h2><ul>${dec}</ul></div></div>
+<h2>Por familia</h2><table><thead><tr><th>Familia</th><th class="n">Capacidad usada</th><th class="n">Espacio libre</th><th class="n">Horas sobre la capacidad</th><th class="n">Sin cubrir</th></tr></thead><tbody>${fam}</tbody></table>
+<div class="col"><div><h2>Sin cubrir</h2><ul>${pend}</ul></div><div><h2>Últimas decisiones</h2><ul>${dec}</ul></div></div>
 <p class="m" style="margin-top:22px">Fuente: ${esc(d.fuente)}.</p></body></html>`;
 }

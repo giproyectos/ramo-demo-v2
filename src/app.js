@@ -3,6 +3,7 @@ import { buildExample, weekPattern } from './data.js';
 import { parseUpload, parseDate } from './upload.js';
 import { datosReunion, htmlReunion } from './reporte.js';
 import { generarSalida } from './sap.js';
+import { agruparAlertas, rangoDias } from './alertas.js';
 import { puede, ROLES, COMPARTIDO, OPS_DATOS } from './permisos.js';
 import { hayServidor, llamar, guardarToken, hayToken } from './servidor.js';
 import { crearOficial, siguienteNumero, compararVersiones, etiqueta } from './versiones.js';
@@ -15,6 +16,7 @@ const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'o
 const dshort = (d) => `${+d.slice(8)} ${MESES[+d.slice(5, 7) - 1]}`;
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const ESTADOS = ['Inicial', 'Enviado a Distribución', 'Ajustado', 'Oficial'];
+const EFECTO_ESTADO = ['plan en preparación; se puede editar.', 'compartido para revisión; se puede seguir editando.', 'plan cerrado: abre la confirmación de las plantas.', 'guarda una versión numerada y bloquea los cambios.'];
 const CAUSAS = ['Empaque', 'Personal', 'Equipo', 'Calidad', 'Limpieza', 'Foco de planta', 'Otra'];
 
 const base0 = buildExample();
@@ -67,6 +69,11 @@ const wStart = (w = S.week) => addDays(cfg.startDate, w * 7);
 const prod = (id) => cfg.products.find((p) => p.id === id);
 const families = () => [...new Set(cfg.products.map((p) => p.familia))];
 const locked = () => S.estado === 3;
+// Números grandes abreviados (3,2 M, 281 mil) con el exacto al pasar el cursor.
+const abr = (n) => { const a = Math.abs(n); return a >= 1e6 ? (n / 1e6).toLocaleString('es-CO', { maximumFractionDigits: 1 }) + ' M' : a > 99999 ? Math.round(n / 1000).toLocaleString('es-CO') + ' mil' : N(n); };
+const NA = (n) => `<span title="${N(n)}">${abr(n)}</span>`;
+// Gravedad del exceso: 1 hasta 10 %, 2 de 10 a 50 %, 3 más de 50 %.
+const sev = (exceso) => (exceso <= 1e-9 ? 0 : exceso <= 0.1 ? 1 : exceso <= 0.5 ? 2 : 3);
 const ed = (k) => (cfg.editados?.[k] ? ' class="editado" title="Editado a mano; se avisa si una carga lo va a pisar"' : '');
 
 function toast(m) { const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => (t.hidden = true), 2600); }
@@ -81,12 +88,14 @@ function pushOp(op) {
 // ---------------- Vista general ----------------
 function render() {
   recalc();
+  const guardado = [...document.querySelectorAll('#app .scroll')].map((e) => [e.scrollLeft, e.scrollTop]), ventana = [window.scrollX, window.scrollY];
   const sm = weekSummary(res, S.week);
   $('#app').innerHTML = `
-  <div class="banner">DATOS DE EJEMPLO · ${esc(S.source)}</div>
+  <div class="banner">${S.source === 'Datos de ejemplo' ? 'DATOS DE EJEMPLO' : 'DATOS DE EJEMPLO · ' + esc(S.source.replace(/^Archivo /, 'archivo '))}</div>
+  <div class="aviso-movil">Esta es una herramienta de escritorio: en pantallas pequeñas solo se ve bien el titular y las alertas. Úsala en un computador.</div>
   <div class="top">
     <h1>Ramo · Capacidad y programación</h1>
-    <span class="meta">Fecha de corte: <b>${dshort(cfg.corte)}</b> · Semana actual: <b>S1 · ${dshort(cfg.startDate)}</b></span>
+    
     <button data-act="roll" title="Cierra la semana 1 y abre una nueva al final del horizonte">Abrir semana siguiente ›</button>
     ${USO.modo === 'servidor' ? `<span class="meta">${esc(USO.usuario.nombre)} · ${ROLES[USO.usuario.rol]}${USO.usuario.planta ? ' · ' + esc(USO.usuario.planta) : ''}${puedeCap('plan') ? '' : puedeCap('datos') ? ' · solo datos de entrada' : puedeCap('confirmar') ? ' · confirma su planta' : ' · solo lectura'} <button data-act="salir">Salir</button></span>` : ''}
     <div class="tabs">
@@ -94,10 +103,27 @@ function render() {
 
     </div>
   </div>
+  ${S.tab === 'plan' || S.tab === 'cap' ? titular() : ''}
   ${S.tab === 'plan' ? planView() : S.tab === 'cap' ? capView(sm) : S.tab === 'datos' ? datosView() : S.tab === 'plantas' ? plantasView() : confView()}
   ${S.tab !== 'conf' && S.tab !== 'plantas' && (puedeCap('plan') || puedeCap('datos')) ? draftBar() : ''}`;
+  document.querySelectorAll('#app .scroll').forEach((e, i) => { if (guardado[i]) { e.scrollLeft = guardado[i][0]; e.scrollTop = guardado[i][1]; } });
+  window.scrollTo(ventana[0], ventana[1]);
   bind();
   save();
+}
+
+// Titular de la semana: responde de un vistazo «¿cabe?», «¿cuál es la próxima que no cabe?» y «¿qué hay sin aplicar?».
+function titular() {
+  const w = S.week, sm = weekSummary(res, w), ws = wStart(w), we = addDays(ws, 6);
+  let prox = -1; for (let i = w + 1; i < cfg.nWeeks; i++) if (weekSummary(res, i).red) { prox = i; break; }
+  const fams = familiasConRojo(res, w), cuerpo = sm.red
+    ? `<span class="chip rojo">✗ No cabe</span> <b>${H1(sm.over)} h sobre la capacidad</b> · ${N(sm.unmet)} sin cubrir${fams.length ? ' · ' + esc(fams.join(', ')) : ''}`
+    : '<span class="chip verde">✓ Cabe</span> <b>0 h sobre la capacidad</b> · 0 sin cubrir';
+  let l2;
+  if (prox >= 0) { const f = familiasConRojo(res, prox); l2 = `▲ Próxima semana que no cabe: <b>S${prox + 1}</b> (${dshort(wStart(prox))})${f.length ? ' · ' + esc(f.join(', ')) : ''} · ${N(weekSummary(res, prox).unmet)} sin cubrir <button data-week="${prox}">Ver S${prox + 1}</button>`; }
+  else l2 = sm.red ? 'Ninguna otra semana del horizonte tiene problema.' : `✓ Ninguna semana del horizonte (${cfg.nWeeks}) tiene problema.`;
+  const n = S.ops.length, l3 = `Corte ${dshort(cfg.corte)} · ${S.source === 'Datos de ejemplo' ? 'Datos de ejemplo' : esc(S.source)}${S.history[0] ? ' · última acción: ' + esc(S.history[0].when) : ''}${n ? ` · <b>${n} cambio${n > 1 ? 's' : ''} sin aplicar</b> <button data-tab="cap">Revisar</button>` : ''}`;
+  return `<div class="titular ${sm.red ? 'mal' : 'bien'}" role="status" aria-live="polite"><div><b>Semana ${w + 1} · ${dshort(ws)} al ${dshort(we)}</b> ${cuerpo}</div><div class="small">${l2}</div><div class="small muted">${l3}</div></div>`;
 }
 
 function previewBar() {
@@ -145,7 +171,7 @@ function planView() {
       ag.map((a, w) => {
         const sel = S.selPlan && S.selPlan.prod === p.id && S.selPlan.week === w;
         const st = a.noRate ? 'sinritmo' : a.unmet > 0 ? 'rojo' : 'verde';
-        return `<td class="pc ${w === 0 ? 'cur' : ''} ${sel ? 'sel' : ''}" data-pc="${p.id}|${w}"><b>${N(a.planned)}</b>${a.adj ? '<span class="dot" title="Con ajustes"></span>' : ''}<br><span class="chip ${st}">${a.noRate ? 'sin ritmo' : a.unmet > 0 ? '✗ ' + N(a.unmet) + ' fuera' : '✓ cabe'}</span></td>`;
+        return `<td class="pc ${w === 0 ? 'cur' : ''} ${sel ? 'sel' : ''}" data-pc="${p.id}|${w}" tabindex="0" role="gridcell" aria-label="${esc(p.nombre)}, semana ${w + 1}: ${N(a.planned)} a producir${a.unmet ? ', ' + N(a.unmet) + ' sin cubrir' : ', cabe'}"><b title="${N(a.planned)}">${abr(a.planned)}</b>${a.adj ? '<span class="dot" title="Con ajustes"></span>' : ''}<br><span class="chip ${st}${st === 'rojo' ? ' sev' + Math.max(1, sev(a.planned ? a.unmet / a.planned : 1)) : ''}" title="${N(a.unmet)} sin cubrir">${a.noRate ? 'sin ritmo' : a.unmet > 0 ? '✗ ' + abr(a.unmet) + ' sin cubrir' : '✓ cabe'}</span></td>`;
       }).join('') + '</tr>';
     if (open) {
       const line = (lab, f, sign = '') => `<tr class="sub"><td>&nbsp;&nbsp;&nbsp;${lab}</td>${ag.map((a, w) => `<td class="${w === 0 ? 'cur' : ''}">${sign}${N(f(a))}</td>`).join('')}</tr>`;
@@ -157,7 +183,7 @@ function planView() {
   return `<div class="bar">
       <label>Familia <select data-fam><option value="">todas</option>${families().map((f) => `<option ${S.familia === f ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select></label>
       <b title="Número de la versión del plan de la semana del ${dshort(cfg.startDate)}">Plan v${verActual()}</b>
-      <div class="estado">${ESTADOS.map((e, i) => `<span class="${i === S.estado ? 'on' : ''}">${e}</span>`).join('→')}
+      <div class="estado"><span class="on" tabindex="0" title="${esc(ESTADOS.map((e, i) => `${i === S.estado ? '▶ ' : ''}${e}: ${EFECTO_ESTADO[i]}`).join('\n'))}">Estado: ${ESTADOS[S.estado]} ⓘ</span>
         <button data-act="estado" ${S.estado >= 3 ? 'disabled' : ''}>${S.estado >= 3 ? 'Oficial' : 'Pasar a «' + ESTADOS[S.estado + 1] + '»'}</button>
         ${locked() ? '<button data-act="nueva-version">Crear nueva versión</button>' : ''}</div>
       <span class="sp"></span>
@@ -172,19 +198,23 @@ function planView() {
 function planDetail({ prod: pid, week: w }) {
   const p = prod(pid), a = weekAgg(pid, w);
   const sv = (cfg.stock?.[pid]?.weeks?.[wStart(w)]) || cfg.stock?.[pid]?.default || { metodo: 'fijo', cantidad: 0 };
+  const horasPed = a.runs.reduce((x, r) => x + (r.horas || 0), 0);
+  const resumen = `<div class="kv" style="margin-bottom:8px"><span class="k">A producir</span><b>${N(a.planned)}</b><span class="k">Cabe</span><b>${N(a.eff)}</b>
+    <span class="k tot">Sin cubrir</span><b class="tot">${a.unmet ? `<span class="chip rojo">✗ ${N(a.unmet)}</span>` : '<span class="chip verde">✓ 0</span>'}</b>
+    ${a.noRate ? '' : `<span class="k">Horas pedidas</span><b>${H1(horasPed)} h</b>`}</div>`;
   const runsHtml = a.runs.length ? a.runs.map((r) => `
-    <div style="margin-bottom:10px"><b>${cap(DIAS_LARGO[wd(r.date)])} ${dshort(r.date)}</b> <span class="muted small">cubre ${dshort(r.ventana.desde)} → ${dshort(r.ventana.hasta)} (${r.ventana.dias} d)</span>
+    <details class="corrida" ${S.selPlan?.dia === r.date || (a.runs.length === 1) ? 'open' : ''}><summary><b>${cap(DIAS_LARGO[wd(r.date)])} ${dshort(r.date)}</b> · a producir ${N(r.planned)}${r.sinCubrir ? ` · <span class="chip rojo">✗ ${N(r.sinCubrir)} sin cubrir</span>` : ''}</summary><span class="muted small">cubre ${dshort(r.ventana.desde)} → ${dshort(r.ventana.hasta)} (${r.ventana.dias} d)</span>
     <div class="kv"><span class="k">Necesidad de la ventana</span><b>${N(r.needSum)}</b>
       <span class="k">+ Stock objetivo</span><b>${N(r.so)}</b>
       <span class="k">− Saldo antes de la corrida</span><b>${N(r.saldoAntes)}</b>
       <span class="k">− Órdenes en curso que entran</span><b>${N(r.ordersSum)}</b>
       <span class="k">± Ajuste${r.motivo ? ' (' + esc(r.motivo) + ')' : ''}</span><b>${N(r.adjust)}</b>
       <span class="k tot">A producir</span><b class="tot">${N(r.planned)}</b>
-      ${r.sinRitmo ? '<span class="k">Capacidad</span><b>sin ritmo</b>' : `<span class="k">Horas necesarias</span><b>${H1(r.horas)} h</b><span class="k">Capacidad permite</span><b>${N(r.effective)}</b>`}
-      <span class="k tot">Plan final</span><b class="tot">${N(r.effective)}${r.sinCubrir ? ` <span class="chip rojo">${N(r.sinCubrir)} pendientes</span>` : ''}</b></div>
-    <div class="small muted">Necesidad por flujo (día de corrida): CEDI ${N(r.flows.cedi)} · Hard Discount ${N(r.flows.hd)} · Exportación ${N(r.flows.export)} · Innovación ${N(r.flows.innov)}. Origen: ${esc(S.source)}, corte ${dshort(cfg.corte)}.</div></div>`).join('') : '<p class="muted">Esta semana no hay corrida de este producto.</p>';
+      ${r.sinRitmo ? '<span class="k">Capacidad</span><b>sin ritmo</b>' : `<span class="k">Horas pedidas</span><b>${H1(r.horas)} h</b><span class="k">Cabe</span><b>${N(r.effective)}</b>`}
+      <span class="k tot">Cabe</span><b class="tot">${N(r.effective)}${r.sinCubrir ? ` <span class="chip rojo">${N(r.sinCubrir)} sin cubrir</span>` : ''}</b></div>
+    <div class="small muted">Necesidad por flujo (día de corrida): CEDI ${N(r.flows.cedi)} · Hard Discount ${N(r.flows.hd)} · Exportación ${N(r.flows.export)} · Innovación ${N(r.flows.innov)}. Origen: ${esc(S.source)}, corte ${dshort(cfg.corte)}.</div></details>`).join('') : '<p class="muted">Esta semana no hay corrida de este producto.</p>';
   const prio = a.unmet > 0 ? sugerirRecorte(p, a) : '';
-  return `<div class="card"><h3>${esc(p.nombre)} · S${w + 1}</h3>${runsHtml}${prio}
+  return `<div class="card"><h3>${esc(p.nombre)} · S${w + 1}</h3>${resumen}${a.runs.length > 1 ? '<div class="small muted" style="margin-bottom:4px">Desglose por corrida (abre un día para ver la cuenta):</div>' : ''}${runsHtml}${prio}
     <h3 style="margin-top:10px">Ajustar cantidad</h3>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px"><select data-adj-date>${a.runs.map((r) => `<option value="${r.date}">${DIAS_LARGO[wd(r.date)]}</option>`).join('')}</select>
     <input type="number" data-adj-delta placeholder="± cantidad"></div>
@@ -211,19 +241,19 @@ function sugerirRecorte(p, a) {
     const c = cand[0], uds = Math.min(c.r.effective, Math.ceil((horasFalta * linea.ritmo) / c.x.factor)), libera = linea.ritmo ? (uds * c.x.factor) / linea.ritmo : 0;
     partes.push(`${dia}: recortar «${esc(c.x.nombre)}» (menor prioridad que corre ese día); libera ${H1(libera)} h y deja de producir ${N(uds)} ${esc(c.x.unidadCom || 'unidades')}.`);
   }
-  return `<div class="alert warn" style="cursor:default">No cabe: faltan ${N(a.unmet)} ${esc(p.unidadCom || 'unidades')}.<br>${partes.join('<br>')}<br><span class="small">El plan final ya muestra lo que cabe y deja el resto como pendiente; si prefieres sacrificar otro producto, ajústalo con motivo.</span></div>`;
+  return `<div class="alert warn" style="cursor:default">No cabe: ${N(a.unmet)} ${esc(p.unidadCom || 'unidades')} sin cubrir.<br>${partes.join('<br>')}<br><span class="small">Lo que cabe ya está en el plan y el resto queda sin cubrir; si prefieres sacrificar otro producto, ajústalo con motivo.</span></div>`;
 }
 
 // ---------------- Capacidad y programación ----------------
 function capView(sm) {
   const w = S.week, a = w * 7, days = Array.from({ length: 7 }, (_, i) => addDays(wStart(), i));
-  const strip = Array.from({ length: cfg.nWeeks }, (_, i) => `<button data-week="${i}" class="${weekSummary(res, i).red ? 'rojo' : 'verde'} ${i === w ? 'cur' : ''}" title="S${i + 1} · ${dshort(addDays(cfg.startDate, i * 7))}">${i + 1}</button>`).join('');
+  const strip = Array.from({ length: cfg.nWeeks }, (_, i) => { const x = weekSummary(res, i), g = x.red ? Math.max(1, sev(x.av ? x.over / x.av : 1)) : 0; return `<button data-week="${i}" class="${x.red ? 'rojo sev' + g : 'verde'} ${i === w ? 'cur' : ''}" title="S${i + 1} · ${dshort(addDays(cfg.startDate, i * 7))} · ${x.red ? 'No cabe' : 'Cabe'}" aria-label="Semana ${i + 1}: ${x.red ? 'no cabe' : 'cabe'}">${x.red ? '✗' : '✓'} ${i + 1}</button>`; }).join('');
   let body = '';
   for (const fam of families().filter((f) => !S.familia || f === S.familia)) {
     const ps = cfg.products.filter((p) => p.familia === fam), lid = ps[0].linea, line = cfg.lines[lid];
     body += `<tr class="fam"><td>${esc(fam.toUpperCase())}</td>${days.map((d, i) => {
       const t = a + i, n = cfg.turnosByDate?.[lid]?.[d] ?? line.turnos[i];
-      return `<td><span class="turn">turnos <button data-turn="${lid}|${d}|-1">−</button><b>${n}</b><button data-turn="${lid}|${d}|1">+</button></span></td>`;
+      return `<td><span class="turn">turnos <button data-turn="${lid}|${d}|-1" aria-label="Quitar un turno el ${DIAS_LARGO[wd(d)]} a ${esc(line.nombre)}">−</button><b>${n}</b><button data-turn="${lid}|${d}|1" aria-label="Agregar un turno el ${DIAS_LARGO[wd(d)]} a ${esc(line.nombre)}">+</button></span></td>`;
     }).join('')}<td>Semana</td></tr>`;
     for (const p of ps) {
       let tot = 0, endSaldo = 0, unmet = 0;
@@ -231,30 +261,31 @@ function capView(sm) {
         const r = res.rows[p.id][a + i]; tot += r.effective; endSaldo = r.saldo; unmet += r.sinCubrir;
         const sel = S.sel && S.sel.prod === p.id && S.sel.date === d;
         const ld = res.lineDay[lid][a + i];
-        const salChip = `<div class="saldo ${r.status}">saldo ${N(r.saldo)}</div>`;
+        const salChip = r.status === 'verde' ? '' : `<div class="saldo ${r.status}">saldo ${NA(r.saldo)}</div>`;
         let inner;
         if (r.run) {
-          inner = `<div class="cell run ${r.sinRitmo ? 'sinritmo' : ld.req > ld.avail + 1e-9 ? 'over' : ''}" draggable="true" data-drag="${p.id}|${d}">
-            <b>${N(r.planned)}</b><small>${r.sinRitmo ? 'sin ritmo' : H1(r.horas) + ' h'}</small>${r.sinCubrir ? `<div class="small" style="color:var(--bad)">caben ${N(r.effective)}</div>` : ''}${salChip}</div>`;
+          inner = `<div class="cell run ${r.sinRitmo ? 'sinritmo' : ld.req > ld.avail + 1e-9 ? 'over sev' + sev(ld.avail ? ld.req / ld.avail - 1 : 1) : ''}" draggable="true" data-drag="${p.id}|${d}" role="button" tabindex="0" aria-label="${esc(p.nombre)}, ${DIAS_LARGO[wd(d)]} ${dshort(d)}: ${N(r.planned)} a producir${r.sinCubrir ? ', ' + N(r.sinCubrir) + ' sin cubrir' : ''}">
+            <b title="${N(r.planned)}">${abr(r.planned)}</b><small>${r.sinRitmo ? 'sin ritmo' : H1(r.horas) + ' h'}</small>${r.sinCubrir ? `<div class="small" style="color:var(--bad)">cabe ${NA(r.effective)}</div>` : ''}${salChip}</div>`;
         } else if (ld.avail === 0) inner = `<div class="cell closed">cerrado${salChip}</div>`;
         else inner = `<div class="cell off">${salChip}</div>`;
         return `<td class="${sel ? 'sel' : ''}" data-cell="${p.id}|${d}">${inner}</td>`;
       }).join('');
-      body += `<tr><td>&nbsp;&nbsp;${esc(p.formato)}${p.dias.length ? '' : ''}</td>${tds}<td><b>${N(tot)}</b><br><small class="muted">saldo ${N(endSaldo)}</small>${unmet ? `<br><span class="chip rojo">${N(unmet)} fuera</span>` : ''}</td></tr>`;
+      body += `<tr><td>&nbsp;&nbsp;${esc(p.formato)}${p.dias.length ? '' : ''}</td>${tds}<td><b title="${N(tot)}">${abr(tot)}</b><br><small class="muted">saldo ${NA(endSaldo)}</small>${unmet ? `<br><span class="chip rojo" title="${N(unmet)}">✗ ${abr(unmet)} sin cubrir</span>` : ''}</td></tr>`;
     }
     body += `<tr><td class="muted">&nbsp;&nbsp;Carga del día</td>${days.map((d, i) => `<td>${loadChip(res.lineDay[lid][a + i])}</td>`).join('')}<td></td></tr>`;
   }
-  const al = alertasSemana();
+  const al = alertasSemana(), gr = agruparAlertas(res, S.week, al);
   const detail = S.sel ? cellDetail(S.sel) : '<p class="muted">Haz clic en una celda para ver cómo se calculó.</p>';
   return `<div class="bar">
       <button data-week="${Math.max(0, w - 1)}">‹</button><b>Semana ${w + 1} · del ${dshort(wStart())}</b><button data-week="${Math.min(cfg.nWeeks - 1, w + 1)}">›</button>
       <span class="muted small">Corte: ${dshort(cfg.corte)}</span>
       <label>Secuencia <select data-seq>${Object.keys(S.sequences).map((k) => `<option ${k === S.seqName ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select></label>
-      <button data-act="seq-save">Guardar como secuencia</button><button data-act="seq-change">Cambiar secuencia</button><button data-act="parada">Parada o festivo</button>
-      <span class="sp"></span><button data-act="resumen">Resumen para la reunión</button><button data-act="export-plan">Exportar</button><button data-act="load">Cargar</button></div>
-    <div class="strip">13 semanas: ${strip} <span style="margin-left:8px"><span class="chip verde">verde</span> cabe · <span class="chip rojo">rojo</span> falla algo</span></div>
+      <button class="primary" data-act="parada">Parada o festivo</button>
+      <span class="sp"></span><button class="primary" data-act="resumen">Resumen para la reunión</button>
+      <details class="mas"><summary>Más ▾</summary><div><button data-act="seq-change">Cambiar secuencia</button><button data-act="seq-save">Guardar como secuencia</button><button data-act="export-plan">Exportar</button><button data-act="load">Cargar archivo</button></div></details></div>
+    <div class="strip">${cfg.nWeeks} semanas: ${strip} <span style="margin-left:8px"><span class="chip verde">✓ Cabe</span> <span class="chip rojo">✗ No cabe</span> <span class="muted">(más oscuro = más grave)</span></span></div>
     <div class="layout"><div class="card scroll"><table class="grid"><thead><tr><th>Familia / producto</th>${days.map((d, i) => `<th class="dh" draggable="true" data-dh="${d}">${DIAS[i]}<small>${dshort(d)}</small></th>`).join('')}<th>Semana</th></tr></thead><tbody>${body}</tbody></table></div>
-    <div class="side"><div class="card"><h3>Alertas (${al.length})</h3>${al.length ? al.map((x, i) => `<div class="alert ${x.tipo === 'sinritmo' ? 'warn' : ''}" data-alert="${i}">${esc(x.text)}</div>`).join('') : '<span class="ok">Todo cabe esta semana.</span>'}</div>
+    <div class="side"><div class="card"><h3>Alertas (${gr.length} ${gr.length === 1 ? 'causa' : 'causas'})</h3>${gr.length ? gr.map((g) => `<div class="alert ${g.tipo === 'sinritmo' ? 'warn' : ''}" data-alert="${g.indice}" tabindex="0"><b>▲ ${esc(g.titulo)}</b>${g.tipo === 'carga' ? `<br>${g.productos.length ? esc(g.productos.join(', ')) + ' · ' : ''}${N(g.unidades)} sin cubrir · ${H1(g.horas)} h sobre la capacidad<br><span class="small muted">${esc(rangoDias(g))}</span> <button data-alt-ir="${esc(g.familia)}">Ver alternativas</button>` : ''}</div>`).join('') : '<span class="ok">✓ Todo cabe esta semana.</span>'}</div>
       <div class="card"><h3>Detalle de la celda</h3>${detail}</div>${changesCard()}
       ${altCard()}</div></div></div>`;
 }
@@ -272,7 +303,7 @@ function plantasView() {
   if (!cerrado) return head + `<div class="empty-state"><b>La confirmación se abre cuando el plan esté cerrado.</b><br>Hoy está en «${ESTADOS[S.estado]}». Pasa el plan a «Ajustado» u «Oficial» en Plan de producción. Tampoco se puede exportar por planta antes de eso.</div>`;
   const resC = compute(S.cfg), plantas = listaPlantas(S.cfg, resC, w, S.confirmaciones).filter((x) => USO.usuario?.rol !== 'planta' || x.planta === USO.usuario.planta);
   const n = (x) => N(x);
-  return head + `<div class="sec" style="padding-top:0"><p class="muted small">Lo planeado es el plan final de la semana (lo que cabe). Cada confirmación guarda quién, cuándo y por qué. Una confirmación menor aparece como alerta en Capacidad y programación para una segunda ronda; si el plan cambia después, queda «por reconfirmar».</p>
+  return head + `<div class="sec" style="padding-top:0"><p class="muted small">Lo planeado es lo que cabe de la semana. Cada confirmación guarda quién, cuándo y por qué. Una confirmación menor aparece como alerta en Capacidad y programación para una segunda ronda; si el plan cambia después, queda «por reconfirmar».</p>
     ${plantas.map(({ planta, items }) => `<h2>${esc(planta)} <button data-confplanta="${esc(planta)}" class="small">Confirmar todo al 100 %</button></h2>
       <div class="card scroll"><table><thead><tr><th>Producto</th><th>Planeado</th><th>Confirmado</th><th>Diferencia</th><th>Estado</th><th>Confirmó</th><th></th></tr></thead><tbody>
       ${items.map((it) => { const [cls, lab] = ESTADO_CONF[it.estado]; return `<tr><td>${esc(it.nombre)} <span class="muted small">${esc(it.unidad)}</span></td><td>${n(it.planeado)}</td><td>${it.confirmado == null ? '—' : n(it.confirmado)}</td>
@@ -318,7 +349,7 @@ function modalVersiones() {
     const A = pick($('#v-a').value), B = pick($('#v-b').value), c = compararVersiones(A, B), fila = (x) => `<tr><td>${esc(x.nombre)}</td><td style="text-align:left">${x.dia} ${dshort(x.date)}</td><td>${N(x.a)}</td><td>${N(x.b)}</td><td>${x.diff > 0 ? '+' : ''}${N(x.diff)}</td></tr>`;
     const tabla = (t, rows) => rows.length ? `<h3>${t} (${rows.length})</h3><div class="scroll" style="max-height:220px"><table><thead><tr><th>Producto</th><th>Día</th><th>Antes</th><th>Después</th><th>Diferencia</th></tr></thead><tbody>${rows.slice(0, 80).map(fila).join('')}</tbody></table></div>${rows.length > 80 ? `<div class="muted small">…y ${rows.length - 80} más</div>` : ''}` : `<h3>${t}</h3><p class="muted small">Sin diferencias.</p>`;
     const sem = (r) => (r.length ? r.map((w) => 'S' + (w + 1)).join(', ') : 'ninguna');
-    $('#v-out').innerHTML = `<p class="small" style="margin-top:10px">Semanas en rojo: antes <b>${sem(c.rojasA)}</b> · después <b>${sem(c.rojasB)}</b>.${c.mismoHorizonte ? '' : ` Los horizontes no coinciden: solo se comparan las fechas del ${dshort(c.desde)} al ${dshort(c.hasta)}.`}</p>${tabla('Plan final que cambió', c.plan)}${tabla('Necesidad que cambió', c.need)}`;
+    $('#v-out').innerHTML = `<p class="small" style="margin-top:10px">Semanas en rojo: antes <b>${sem(c.rojasA)}</b> · después <b>${sem(c.rojasB)}</b>.${c.mismoHorizonte ? '' : ` Los horizontes no coinciden: solo se comparan las fechas del ${dshort(c.desde)} al ${dshort(c.hasta)}.`}</p>${tabla('Lo que cabe y cambió', c.plan)}${tabla('Necesidad que cambió', c.need)}`;
   };
 }
 
@@ -348,7 +379,7 @@ function altCard() {
   if (!fams.length) return '<div class="card"><h3>Alternativas</h3><span class="ok">No hay rojos esta semana: no hace falta buscar alternativas.</span></div>';
   const fam = fams.includes(S.altFam) ? S.altFam : fams[0];
   const hit = S.alt && S.alt.key === altKey(fam) ? S.alt.data : null;
-  const ef = (x) => `${x.redDays} día${x.redDays === 1 ? '' : 's'} en rojo, ${H1(x.over)} h por encima${x.unmet ? `, ${N(x.unmet)} sin cubrir` : ''}`;
+  const ef = (x) => `${x.redDays} día${x.redDays === 1 ? '' : 's'} en rojo, ${H1(x.over)} h sobre la capacidad${x.unmet ? `, ${N(x.unmet)} sin cubrir` : ''}`;
   let body;
   if (!hit) body = '<p class="muted small">Calcula cambios que mejoren esta semana, con su efecto medido antes de que decidas.</p>';
   else if (!hit.lista.length) body = `<p class="small">No encontré un cambio simple que mejore ${esc(fam)} sin empeorar otras semanas (se probaron ${hit.evaluadas}). Puedes combinar dos cambios, por ejemplo turno y horas extra, o revisar la secuencia a mano.</p>`;
@@ -357,7 +388,7 @@ function altCard() {
       ${(a.criterios || []).map((c) => `<span class="chip verde" title="Criterio ${c.letra}">${c.letra === '$' ? '' : c.letra + ' · '}${esc(c.nombre)}</span>`).join(' ')}
       <b>${esc(a.titulo)}</b><div class="small muted">${esc(a.detalle)}</div>
       <div class="small">Después: ${ef(a.despues)}</div>
-      <div class="small muted">Costo ${N(a.costo.total)} (${H1(a.costo.extra)} h extra, ${H1(a.costo.sinCubrir)} h por encima, ${a.costo.adelantado} días adelantados, ${a.costo.secuencia} cambio${a.costo.secuencia === 1 ? '' : 's'} de secuencia · ${a.ops.length} cambio${a.ops.length === 1 ? '' : 's'}). Pesos supuestos: se editan en Configuración.</div>
+      <div class="small muted">Costo ${N(a.costo.total)} (${H1(a.costo.extra)} h extra, ${H1(a.costo.sinCubrir)} h sobre la capacidad, ${a.costo.adelantado} días adelantados, ${a.costo.secuencia} cambio${a.costo.secuencia === 1 ? '' : 's'} de secuencia · ${a.ops.length} cambio${a.ops.length === 1 ? '' : 's'}). Pesos supuestos: se editan en Configuración.</div>
       <button data-alt-view="${i}">Ver efecto</button> <button data-alt-try="${i}">Cargar como borrador</button></div>`).join('');
   return `<div class="card"><h3>Alternativas</h3>
     <div style="display:flex;gap:6px;margin-bottom:6px"><select data-alt-fam style="flex:1">${fams.map((f) => `<option ${f === fam ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select><button data-act="alt-find">${hit ? 'Recalcular' : 'Buscar alternativas'}</button></div>${body}</div>`;
@@ -374,8 +405,8 @@ function cellDetail({ prod: pid, date }) {
       <span class="k">− Saldo antes</span><b>${N(r.saldoAntes)}</b><span class="k">− Órdenes en curso</span><b>${N(r.ordersSum)}</b><span class="k">± Ajuste</span><b>${N(r.adjust)}</b>
       <span class="k tot">A producir</span><b class="tot">${N(r.planned)}</b>
       <span class="k">Conversión</span><b>× ${p.factor} = ${N(r.planned * p.factor)} ${cfg.lines[p.linea].unidad}</b>
-      <span class="k">Horas necesarias</span><b>${r.sinRitmo ? 'sin ritmo' : H1(r.horas) + ' h'}</b><span class="k">Horas de la línea ese día</span><b>${H1(ld.req)} / ${H1(ld.avail)} h</b>
-      <span class="k tot">Plan final</span><b class="tot">${N(r.effective)}</b></div>
+      <span class="k">Horas pedidas</span><b>${r.sinRitmo ? 'sin ritmo' : H1(r.horas) + ' h'}</b><span class="k">Horas de la línea ese día</span><b>${H1(ld.req)} / ${H1(ld.avail)} h</b>
+      <span class="k tot">Cabe</span><b class="tot">${N(r.effective)}</b></div>
     <div style="margin-top:8px"><div class="small muted">Mover a otro día</div><div style="display:flex;gap:6px"><select data-mv-to>${dayOpts}</select><button data-act="mv">Mover</button></div>
     <div class="small muted" style="margin-top:6px">Cambiar la cantidad del día</div><div style="display:flex;gap:6px"><input type="number" data-qty value="${r.planned}" style="width:100px"><input data-qty-motivo placeholder="Motivo" style="flex:1"><button data-act="qty">Cambiar</button></div></div>`;
 }
@@ -403,10 +434,10 @@ function datosView() {
       <span class="muted small">Se edita un flujo a la vez; el total semanal suma los cuatro. Hard Discount y exportación son bajo pedido.</span></div>
     <div class="card scroll"><table><thead><tr><th>Producto</th>${days.map((d, i) => `<th style="text-align:center">${DIAS[i]}<br><small class="muted">${dshort(d)}</small></th>`).join('')}<th>Total semana</th></tr></thead><tbody>${rows}</tbody></table></div>
     <h2>Inventario disponible en planta</h2>
-    <p class="muted small">Producto terminado en planta al corte del ${dshort(cfg.corte)}. No incluye el inventario del CEDI. Un valor negativo es pendiente por cubrir que viene de la semana anterior.</p>
+    <p class="muted small">Producto terminado en planta al corte del ${dshort(cfg.corte)}. No incluye el inventario del CEDI. Un valor negativo es lo que quedó sin cubrir y viene de la semana anterior.</p>
     <div class="card scroll"><table><thead><tr><th>Producto</th><th>Inventario</th></tr></thead><tbody>${cfg.products.map((p) => `<tr><td>${esc(p.nombre)}</td><td><input type="number" step="any" data-inv="${p.id}"${ed(`inv|${p.id}`)} value="${cfg.inventory[p.id] || 0}"></td></tr>`).join('')}</tbody></table></div>
     <h2>Órdenes en curso</h2>
-    <p class="muted small">Producción lanzada que todavía no entra (el pendiente del corte va aquí, una sola vez). Solo se aceptan fechas del ${dshort(cfg.startDate)} al ${dshort(last0)}.</p>
+    <p class="muted small">Producción lanzada que todavía no entra (lo que quedó sin cubrir al corte va aquí, una sola vez). Solo se aceptan fechas del ${dshort(cfg.startDate)} al ${dshort(last0)}.</p>
     <div class="card scroll"><table><thead><tr><th>Producto</th><th>Fecha</th><th>Cantidad</th><th></th></tr></thead><tbody>
     ${ords.map(({ p, o }) => `<tr><td>${esc(p.nombre)}</td><td style="text-align:left">${cap(DIAS_LARGO[wd(o.date)])} ${dshort(o.date)}</td><td><input type="number" min="0" step="any" data-ord="${p.id}|${o.date}|${o.qty}"${ed(`ord|${p.id}`)} value="${o.qty}"></td><td><button data-orddel="${p.id}|${o.date}|${o.qty}">Quitar</button></td></tr>`).join('') || '<tr><td colspan="4" class="muted">No hay órdenes en curso.</td></tr>'}
     <tr><td><select id="o-prod">${cfg.products.map((p) => `<option value="${p.id}">${esc(p.nombre)}</option>`).join('')}</select></td><td><input type="date" id="o-date" min="${cfg.startDate}" max="${last0}" value="${wStart()}"></td><td><input type="number" min="0" step="any" id="o-qty" placeholder="cantidad"></td><td><button data-act="ord-add">Agregar</button></td></tr></tbody></table></div></div>
@@ -438,7 +469,7 @@ function confView() {
     <select data-rule-p2>${c.products.map((p) => `<option value="${p.id}">${esc(p.nombre)}</option>`).join('')}</select><button data-act="rule-mismo">No correr el mismo día que el de la izquierda</button></div>
   <h2>Costo de las alternativas</h2>
   <p class="muted small">Pesos con los que se compara cada alternativa. Son supuestos para discutir con Producción, no costos reales de Ramo.</p>
-  <div style="display:flex;gap:10px;flex-wrap:wrap">${[['extra', 'Hora extra'], ['sinCubrir', 'Hora por encima de la capacidad'], ['adelantado', 'Día de inventario adelantado'], ['secuencia', 'Cambio de secuencia']].map(([k, n]) => `<label class="small">${n}<br><input type="number" step="any" min="0" data-costo="${k}" value="${costosDe(c)[k]}" style="width:110px"></label>`).join('')}
+  <div style="display:flex;gap:10px;flex-wrap:wrap">${[['extra', 'Hora extra'], ['sinCubrir', 'Hora sobre la capacidad'], ['adelantado', 'Día de inventario adelantado'], ['secuencia', 'Cambio de secuencia']].map(([k, n]) => `<label class="small">${n}<br><input type="number" step="any" min="0" data-costo="${k}" value="${costosDe(c)[k]}" style="width:110px"></label>`).join('')}
   <button data-act="costos-reset" style="align-self:flex-end">Valores por defecto</button></div>
   <h2>Versiones anteriores</h2>
   <p class="muted small">Cada carga de archivo y cada «Crear nueva versión» guardan lo que había antes. Restaurar deja la versión actual guardada en esta lista.</p>
@@ -451,21 +482,48 @@ function confView() {
 }
 
 // ---------------- Eventos ----------------
+const doble = { k: '', t: 0 };
 function bind() {
   const root = $('#app');
+  root.onkeydown = (e) => {
+    const c = e.target.closest?.('.cell[tabindex], td.pc[tabindex]');
+    if (!c) return;
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); return c.click(); }
+    const mov = { ArrowRight: [0, 1], ArrowLeft: [0, -1], ArrowDown: [1, 0], ArrowUp: [-1, 0] }[e.key];
+    if (!mov) return;
+    e.preventDefault();
+    const td = c.closest('td'), tr = td.parentElement, col = [...tr.children].indexOf(td);
+    let fila = tr, dest = null;
+    for (let k = 0; k < 30 && !dest; k++) {
+      if (mov[0]) { fila = mov[0] > 0 ? fila.nextElementSibling : fila.previousElementSibling; if (!fila) break; dest = fila.children[col]?.querySelector('.cell[tabindex], td.pc[tabindex]') || (fila.children[col]?.matches('td.pc[tabindex]') ? fila.children[col] : null); }
+      else { const t = tr.children[col + mov[1] * (k + 1)]; if (!t) break; dest = t.querySelector('.cell[tabindex]') || (t.matches('td.pc[tabindex]') ? t : null); }
+    }
+    dest?.focus();
+  };
   root.onclick = (e) => {
+    if (!e.target.closest('details.mas')) document.querySelectorAll('details.mas[open]').forEach((d) => (d.open = false));
+    else if (e.target.closest('details.mas button')) document.querySelectorAll('details.mas[open]').forEach((d) => (d.open = false));
     const g = (sel) => e.target.closest(sel);
     let el;
     if ((el = g('[data-tab]'))) { S.tab = el.dataset.tab; if (S.tab === 'conf' && puedeCap('usuarios')) cargarUsuarios().then(render); return render(); }
     if ((el = g('[data-week]'))) { S.week = +el.dataset.week; S.sel = null; return render(); }
     if ((el = g('[data-gocap]'))) { S.week = +el.dataset.gocap; S.tab = 'cap'; return render(); }
     if ((el = g('[data-exp]'))) { const id = el.dataset.exp; S.expanded.has(id) ? S.expanded.delete(id) : S.expanded.add(id); return render(); }
-    if ((el = g('[data-pc]'))) { const [p, w] = el.dataset.pc.split('|'); S.selPlan = { prod: p, week: +w }; return render(); }
+    if ((el = g('[data-pc]'))) {
+      const [p, w] = el.dataset.pc.split('|'), ahora = Date.now();
+      // Doble clic (se detecta aquí porque el primer clic redibuja la grilla): abre la semana en Capacidad con el producto seleccionado.
+      if (doble.k === el.dataset.pc && ahora - doble.t < 450) { const r = res.rows[p].slice(+w * 7, +w * 7 + 7).find((x) => x.run); doble.k = ''; S.week = +w; S.tab = 'cap'; S.sel = r ? { prod: p, date: r.date } : null; return render(); }
+      doble.k = el.dataset.pc; doble.t = ahora;
+      S.selPlan = { prod: p, week: +w }; return render();
+    }
     if ((el = g('[data-turn]'))) {
       const [lid, d, dl] = el.dataset.turn.split('|');
       const cur = cfg.turnosByDate?.[lid]?.[d] ?? cfg.lines[lid].turnos[wd(d)];
       if (cur + +dl < 0) return;
       return pushOp({ t: 'turnos', line: lid, date: d, turnos: cur + +dl });
+    }
+    if ((el = g('[data-alt-ir]'))) {
+      const familia = el.dataset.altIr; S.altFam = familia; S.alt = { key: altKey(familia), data: alternativas(cfg, S.week, { familia }) }; return render();
     }
     if ((el = g('[data-alert]'))) {
       const a = alertasSemana()[+el.dataset.alert];
@@ -772,7 +830,7 @@ function modalEscenarios() {
   const week = S.week;
   const cols = [{ name: 'Plan vigente', m: metrics([], week) }, ...S.scenarios.slice(0, 3).map((s) => ({ name: s.name, m: metrics(s.ops, week), s }))];
   openModal(`<h2>Escenarios · semana ${week + 1}</h2><table><thead><tr><th></th>${cols.map((c) => `<th>${esc(c.name)}</th>`).join('')}</tr></thead><tbody>
-    <tr><td>Horas que faltan</td>${cols.map((c) => `<td>${H1(c.m.horas)} h</td>`).join('')}</tr>
+    <tr><td>Horas sobre la capacidad</td>${cols.map((c) => `<td>${H1(c.m.horas)} h</td>`).join('')}</tr>
     <tr><td>Días en rojo (producto-día)</td>${cols.map((c) => `<td>${c.m.rojos}</td>`).join('')}</tr>
     <tr><td>Producto sin cubrir</td>${cols.map((c) => `<td style="white-space:normal">${c.m.sinCubrir.join(', ') || '—'}</td>`).join('')}</tr>
     <tr><td>Cantidad de cambios</td>${cols.map((c) => `<td>${c.m.cambios}</td>`).join('')}</tr>
@@ -788,8 +846,8 @@ function modalResumen() {
     const unmet = cfg.products.filter((p) => p.familia === f).reduce((s, p) => s + res.rows[p.id].slice(a, a + 7).reduce((q, r) => q + r.sinCubrir, 0), 0);
     return `<tr><td>${esc(f)}</td><td>${av ? Math.round((req / av) * 100) : 0} %</td><td>${N(unmet)}</td><td>${H1(Math.max(0, av - req))} h</td><td>${H1(over)} h</td></tr>`;
   }).join('');
-  openModal(`<h2>Resumen para la reunión · semana ${w + 1} (${dshort(wStart())})</h2><table><thead><tr><th>Familia</th><th>% de capacidad usada</th><th>Unidades por fuera</th><th>Espacio libre</th><th>Horas extra requeridas</th></tr></thead><tbody>${rows}</tbody></table>
-    <p class="small muted">Documento listo para proyectar: incluye familias, pendientes y las últimas decisiones.</p>
+  openModal(`<h2>Resumen para la reunión · semana ${w + 1} (${dshort(wStart())})</h2><table><thead><tr><th>Familia</th><th>% de capacidad usada</th><th>Sin cubrir</th><th>Espacio libre</th><th>Horas sobre la capacidad</th></tr></thead><tbody>${rows}</tbody></table>
+    <p class="small muted">Documento listo para proyectar: incluye familias, lo que queda sin cubrir y las últimas decisiones.</p>
     <button id="rz-print">Imprimir o guardar como PDF</button> <button id="rz-dl">Descargar documento</button>`, null);
   const html = () => htmlReunion(datosReunion({ cfg, res, week: w, estado: ESTADOS[S.estado], oficiales: S.oficiales, history: S.history, source: S.source, ops: S.ops.length }));
   $('#rz-print').onclick = () => {
@@ -817,9 +875,9 @@ function exportPlan() {
   const aoa = [['Producto', 'Familia', ...dates.map((d) => d)]];
   for (const p of cfg.products) aoa.push([p.nombre, p.familia, ...res.rows[p.id].map((r) => (r.run ? r.effective : 0))]);
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'plan_semanal');
-  const pend = [['Producto', 'Fecha', 'A producir', 'Plan final', 'Sin cubrir']];
+  const pend = [['Producto', 'Fecha', 'A producir', 'Cabe', 'Sin cubrir']];
   for (const p of cfg.products) for (const r of res.rows[p.id]) if (r.sinCubrir) pend.push([p.nombre, r.date, r.planned, r.effective, r.sinCubrir]);
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(pend), 'pendientes');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(pend), 'sin_cubrir');
   XLSX.writeFile(wb, 'plan_de_produccion.xlsx');
 }
 function templateWB() {

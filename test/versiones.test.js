@@ -91,7 +91,7 @@ test('Una confirmación menor genera alerta de segunda ronda', () => {
   const conf = confirmar({}, { weekStart: START, prod: 'torta', plan: 6000, cant: 5000, por: 'Jefe', motivo: 'empaque', cuando: 't' });
   const a = alertasConfirmacion(cfg, res, 0, conf);
   assert.equal(a.length, 1);
-  assert.match(a[0].text, /Planta Bloques confirmó 5\.000 de 6\.000 de Torta: faltan 1\.000\. Segunda ronda\./);
+  assert.match(a[0].text, /Planta Bloques confirmó 5\.000 de 6\.000 de Torta: quedan 1\.000 sin confirmar. Segunda ronda\./);
 });
 
 test('Si el plan cambia después de confirmar, queda «por reconfirmar»', () => {
