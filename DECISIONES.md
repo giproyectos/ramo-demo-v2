@@ -177,3 +177,14 @@ La carga de Excel usa un formato propio (cuatro hojas: necesidad, inventario_y_o
 
 Solo cambian textos (nombres, formatos, familias, líneas, plantas y cuadrillas); los ids, ritmos, turnos, necesidades e inventarios no se tocaron. Las familias son ahora Chocoramo, Ponqués y Pasabocas. La carga de archivos acepta el id o el nombre nuevo. Se agregó en Datos de entrada la línea «Los nombres de producto son de Ramo; las cantidades, ritmos y turnos son de ejemplo». No hay materiales ni listas de insumos: el demo no calcula materiales.
 - **Archivo de referencia:** `node scripts/generar-referencia.mjs` escribe `ejemplos/ramo_datos_modelados_referencia.xlsx` (productos, líneas, necesidad por semana, inventario, stock objetivo y parámetros) para consulta; el que se carga en la app sigue siendo `ramo_datos_modelados.xlsx`.
+
+## Fase 2: capa opcional con historia de ejemplo (15 de diciembre)
+
+- **Interruptor** «Fase 2: propuesta con IA (simulada)» en la barra lateral, apagado por defecto. Su estado vive solo en memoria: no entra en los datos del plan, el historial ni las versiones oficiales, y «Reiniciar demo» (que recarga la página) lo apaga.
+- **Historia de ejemplo** (`src/historia.js`): determinística, 52 semanas antes del corte, inventada, sin cifras de Ramo. Tiene demanda pronosticada y real de Tostacos Picante 200 g y de Ramo Achiras 6 x 17 g, cumplimiento por línea y doce semanas de «enviado vs ajustado».
+- **A · cobertura sugerida** (panel del producto): σ robusta del error semanal, z del nivel de servicio (90 % por defecto, editable), plazo de reposición de una semana; días sugeridos = stock de seguridad ÷ consumo diario. «Usar sugerencia» crea la operación de stock en el borrador con la nota «Sugerido por el modelo (historia de ejemplo)»; las unidades salen de la fórmula de siempre. El porcentaje «Cubre el X % de las semanas» es el que realmente se cumple en la historia, no el nivel pedido.
+- **B · capacidad esperada** (Capacidad y programación): factor = percentil 20 del cumplimiento por línea; se aplica como `cumplimiento` de la línea sobre una copia del plan. «Cabe, sin margen» se decide en la vista comparando la corrida nominal con la esperada; el motor no tiene estados nuevos. Los exportes, el resumen para la reunión y los avisos de envío siguen usando la capacidad nominal.
+- **D · aviso de ajustes de Distribución** (modal «Enviar»): casos con 60 % o más de las últimas 12 semanas que corren ese día en el plan; no bloquea.
+- Cada pieza lleva la etiqueta «Cálculo real · historia de ejemplo». No hay métricas de precisión.
+- La validación de «días de cobertura» ahora admite una decimal (antes solo enteros) porque la sugerencia se da con una decimal.
+- Fuera de esta entrega, como se pidió: pesos de costo aprendidos, anomalías con temporada, asistente de lenguaje, pronóstico de demanda y probabilidades por celda.

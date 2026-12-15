@@ -26,3 +26,11 @@ La app pide un nombre al entrar (sin servidor): escribe el de quien presenta; qu
 ## Prueba automática
 
 `npm run test:e2e` recorre estos pasos en un navegador real y verifica el texto clave de cada uno.
+
+## Fase 2 (opcional): propuesta con IA simulada
+
+Se enciende con el interruptor de la barra lateral y se apaga con «Reiniciar demo». Todo se calcula en el navegador con una **historia de ejemplo** (no son datos de Ramo); cada pieza lo dice con la etiqueta «Cálculo real · historia de ejemplo».
+
+1. **Cobertura sugerida:** en el Plan, clic en una cantidad de Tostacos Picante 200 g; en el panel de la derecha, la tarjeta dice cuántos días de cobertura sugiere el modelo frente a los de hoy. Cambiar el nivel de servicio recalcula; «Usar sugerencia» lo lleva al borrador.
+2. **Capacidad esperada:** en Capacidad y programación, «Esperada». Las semanas que caben con la capacidad nominal pero no con la esperada salen en amarillo con «Cabe, sin margen».
+3. **Aviso de ajustes:** al pasar a «Enviado a Distribución», el modal avisa de lo que Distribución suele cambiar en la historia de ejemplo. No bloquea el envío.
