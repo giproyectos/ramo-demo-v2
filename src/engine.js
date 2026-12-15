@@ -63,7 +63,8 @@ export function availability(cfg, lid, d) {
     else if (e.tipo === 'festivo' || e.horas == null) closed = true;
     else h -= e.horas;
   }
-  return closed ? 0 : Math.max(0, h);
+  // `cumplimiento` (opcional, por defecto 1): fracción de las horas que de verdad se logran. Con 1 el resultado es idéntico al nominal.
+  return closed ? 0 : Math.max(0, h) * (l.cumplimiento ?? 1);
 }
 
 // ---------- Cálculo principal ----------
