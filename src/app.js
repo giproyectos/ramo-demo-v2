@@ -8,6 +8,7 @@ import { puede, ROLES, COMPARTIDO, OPS_DATOS } from './permisos.js';
 import { leerNumero, validarValor, validarOp, plausibilidad } from './validacion.js';
 import { hayServidor, llamar, guardarToken, hayToken } from './servidor.js';
 import { hojasPlan } from './exportar.js';
+import { PREGUNTAS, filasPreguntas, textoPreguntas } from './preguntas.js';
 import { crearOficial, siguienteNumero, compararVersiones, etiqueta, planMatriz, semanasRojas } from './versiones.js';
 import { planCerrado, listaPlantas, confirmar, alertasConfirmacion, filasPorPlanta, plantaDe, planeadoSemana } from './confirmacion.js';
 
@@ -42,6 +43,11 @@ const S = {
   scenarios: [], history: [], versions: [], source: 'Datos de ejemplo',
   ...(loadSaved() || {}),
 };
+// Respuestas de Ramo (D1–D12): se guardan aparte del plan, en este navegador, y sobreviven a «Reiniciar demo».
+const PREG_KEY = 'ramo-preguntas';
+const PREG = (() => { try { return JSON.parse(localStorage.getItem(PREG_KEY) || '{}') || {}; } catch { return {}; } })();
+const guardarPreg = () => { try { localStorage.setItem(PREG_KEY, JSON.stringify(PREG)); } catch {} };
+const supuesto = (cod, tipo = 'Supuesto') => `<span class="supuesto" title="Pregunta ${cod} en «Por confirmar con Ramo»">${tipo} · ${cod}</span>`;
 // Guarda en este navegador para que recargar la página no pierda el trabajo. Lo que no cabe o no se puede guardar solo avisa.
 function save() {
   if (USO.modo === 'servidor') return programarPush();
@@ -91,7 +97,9 @@ function bloquearCampos() {
     if (el.matches(SIEMPRE_ACTIVOS)) return;
     el.disabled = true; el.classList.add('bloqueado');
   });
+  document.querySelectorAll(`#app ${BOTONES_QUE_CAMBIAN.split(',').join(',#app ')}`).forEach((b) => { b.disabled = true; b.classList.add('bloqueado'); });
 }
+const BOTONES_QUE_CAMBIAN = '[data-turn],[data-orddel],[data-restore],[data-alt-view],[data-alt-try],[data-alt-ir],' + ['load', 'redo', 'undo', 'so-apply', 'seq-save', 'seq-change', 'scen-save', 'rule-mismo', 'rule-dia', 'prev-load', 'parada', 'ord-add', 'mv', 'qty', 'discard', 'apply', 'alt-find', 'adj-plan', 'costos-reset'].map((a) => `[data-act="${a}"]`).join(',');
 function avisoOficial() {
   const n = verActual();
   return `<div class="oficial-aviso" role="status"><b>Semana oficial v${n} — solo lectura.</b> Crea una nueva versión para cambiarla. ${puedeCap('plan') ? '<button data-act="nueva-version">Crear nueva versión</button>' : ''}</div>`;
@@ -121,17 +129,18 @@ function render() {
       <h1><span class="marca">Ramo</span><span>Capacidad y programación</span></h1>
     </div>
     <button data-act="roll" title="Cierra la semana 1 y abre una nueva al final del horizonte">Abrir semana siguiente ›</button>
+    ${USO.modo === 'local' ? '<button class="reiniciar" data-act="reset" title="Borra el trabajo guardado en este navegador y vuelve a los datos de ejemplo">Reiniciar demo</button>' : ''}
     ${USO.modo === 'servidor' ? `<span class="meta">${esc(USO.usuario.nombre)} · ${ROLES[USO.usuario.rol]}${USO.usuario.planta ? ' · ' + esc(USO.usuario.planta) : ''}${puedeCap('plan') ? '' : puedeCap('datos') ? ' · solo datos de entrada' : puedeCap('confirmar') ? ' · confirma su planta' : ' · solo lectura'} <button data-act="salir">Salir</button></span>` : ''}
     <div class="tabs">
-      ${[['plan', 'Plan de producción'], ['cap', 'Capacidad y programación'], ['datos', 'Datos de entrada'], ['plantas', 'Confirmación de plantas'], ['conf', 'Configuración']].map(([k, l]) => `<button data-tab="${k}" class="${S.tab === k ? 'on' : ''}">${l}</button>`).join('')}
+      ${[['plan', 'Plan de producción'], ['cap', 'Capacidad y programación'], ['datos', 'Datos de entrada'], ['plantas', 'Confirmación de plantas'], ['conf', 'Configuración'], ['preg', 'Por confirmar con Ramo']].map(([k, l]) => `<button data-tab="${k}" class="${S.tab === k ? 'on' : ''}">${l}</button>`).join('')}
 
     </div>
   </div>
-  ${locked() && S.tab !== 'plantas' ? avisoOficial() : ''}
+  ${locked() && S.tab !== 'plantas' && S.tab !== 'preg' ? avisoOficial() : ''}
   ${S.tab === 'plan' || S.tab === 'cap' ? titular() : ''}
-  ${S.tab === 'plan' ? planView() : S.tab === 'cap' ? capView(sm) : S.tab === 'datos' ? datosView() : S.tab === 'plantas' ? plantasView() : confView()}
-  ${S.tab !== 'conf' && S.tab !== 'plantas' && (puedeCap('plan') || puedeCap('datos')) ? draftBar() : ''}`;
-  if (locked() && S.tab !== 'plantas') bloquearCampos();
+  ${S.tab === 'plan' ? planView() : S.tab === 'cap' ? capView(sm) : S.tab === 'datos' ? datosView() : S.tab === 'plantas' ? plantasView() : S.tab === 'preg' ? pregView() : confView()}
+  ${S.tab !== 'conf' && S.tab !== 'plantas' && S.tab !== 'preg' && (puedeCap('plan') || puedeCap('datos')) ? draftBar() : ''}`;
+  if (locked() && S.tab !== 'plantas' && S.tab !== 'preg') bloquearCampos();
   document.querySelectorAll('#app .scroll').forEach((e, i) => { if (guardado[i]) { e.scrollLeft = guardado[i][0]; e.scrollTop = guardado[i][1]; } });
   window.scrollTo(ventana[0], ventana[1]);
   bind();
@@ -152,7 +161,7 @@ function titular() {
   if (prox >= 0) { const f = familiasConRojo(res, prox); l2 = `▲ Próxima semana que no cabe: <b>S${prox + 1}</b> (${dshort(wStart(prox))})${f.length ? ' · ' + esc(f.join(', ')) : ''} · ${N(weekSummary(res, prox).unmet)} sin cubrir <button data-week="${prox}">Ver S${prox + 1}</button>`; }
   else l2 = sm.estado !== 'cabe' ? 'Ninguna otra semana del horizonte tiene problema.' : `✓ Ninguna semana del horizonte (${cfg.nWeeks}) tiene problema.`;
   const ultima = w === cfg.nWeeks - 1 ? '<div class="small muted">Esta es la última semana del horizonte: depende de datos que todavía no están cargados (necesidad, órdenes y cobertura más allá del borde), así que es la menos confiable.</div>' : '';
-  const n = S.ops.length, l3 = `Corte ${dshort(cfg.corte)} · ${S.source === 'Datos de ejemplo' ? 'Datos de ejemplo' : esc(S.source)}${S.history[0] ? ' · última acción: ' + esc(S.history[0].when) : ''}${n ? ` · <b>${n} cambio${n > 1 ? 's' : ''} sin aplicar</b> <button data-tab="cap">Revisar</button>` : ''}`;
+  const n = S.ops.length, l3 = `${supuesto('D1')} · Corte ${dshort(cfg.corte)} · ${S.source === 'Datos de ejemplo' ? 'Datos de ejemplo' : esc(S.source)}${S.history[0] ? ' · última acción: ' + esc(S.history[0].when) : ''}${n ? ` · <b>${n} cambio${n > 1 ? 's' : ''} sin aplicar</b> <button data-tab="cap">Revisar</button>` : ''}`;
   return `<div class="titular ${sm.estado === 'nocabe' ? 'mal' : sm.estado === 'sincalcular' ? 'sin' : 'bien'}" role="status" aria-live="polite"><div class="num" aria-hidden="true"><small>Semana</small>S${w + 1}</div><div><b>Semana ${w + 1} · ${dshort(ws)} al ${dshort(we)}</b> ${cuerpo}</div><div class="small">${l2}</div><div class="small muted">${l3}</div>${ultima}</div>`;
 }
 
@@ -459,7 +468,7 @@ async function modalSap(id) {
   const que = `Salida a SAP de ${etiqueta(o)}${previa ? ` frente a v${previa.n}` : ''}: ${sal.resumen.crear} por crear, ${sal.resumen.borrar} por borrar. Huellas: ${huellas}`;
   if (S.history[0]?.what !== que) { S.history.unshift({ when: now(), who: autor(), what: que, causa: 'Salida a SAP' }); save(); }
   openModal(`<h2>Salida a SAP · ${etiqueta(o)}</h2>
-    <p class="small"><b>Formato provisional.</b> Lo definió esta demo mientras Ramo no entregue el suyo; los códigos son internos. ${previa ? `Incluye el borrado de las órdenes de la v${previa.n} que cambian.` : 'Es la primera versión: solo hay órdenes por crear.'}</p>
+    <p class="small">${supuesto('D9', 'Provisional')} <b>Formato provisional.</b> Lo definió esta demo mientras Ramo no entregue el suyo; los códigos son internos. ${previa ? `Incluye el borrado de las órdenes de la v${previa.n} que cambian.` : 'Es la primera versión: solo hay órdenes por crear.'}</p>
     <table><thead><tr><th>Archivo</th><th>Por crear</th><th>Por borrar</th><th>Huella SHA-256</th><th></th></tr></thead><tbody>${todos.map((a, k) => `<tr><td style="text-align:left">${esc(a.nombre)}</td><td>${a.crear ?? '—'}</td><td>${a.borrar ?? '—'}</td><td class="small" title="${a.sha256}">${a.sha256.slice(0, 16)}…</td><td><button data-sapf="${k}">Descargar</button></td></tr>`).join('')}</tbody></table>
     <p class="small muted">Queda registrado en el historial con las huellas. Para comprobar un archivo: su SHA-256 debe coincidir con el del manifiesto.</p>
     <button id="sap-todos">Descargar todos</button>`, null);
@@ -542,6 +551,13 @@ function datosView() {
 }
 
 // ---------------- Configuración ----------------
+function pregView() {
+  const resp = PREGUNTAS.filter(([c]) => PREG[c]?.texto).length;
+  return `<div class="card pagina-preg"><h2>Lo que necesitamos confirmar con Ramo</h2>
+  <p class="muted small">Anota aquí cada respuesta durante la reunión, con el nombre de quien la dio. Se guarda en este navegador y no se borra al reiniciar la demo. Respondidas: <b>${resp} de ${PREGUNTAS.length}</b>.</p>
+  <div class="bar" style="padding:0 0 8px"><button class="primary" data-act="preg-xlsx">Exportar a Excel</button><button data-act="preg-copiar">Copiar como texto</button></div>
+  <div class="scroll"><table class="preg"><thead><tr><th>Pregunta</th><th>Qué cambia según la respuesta</th><th>Respuesta y quién respondió</th></tr></thead><tbody>${PREGUNTAS.map(([c, q, k]) => `<tr><td style="white-space:normal;text-align:left"><b>${c}</b> · ${esc(q)}</td><td style="white-space:normal;text-align:left">${esc(k)}</td><td style="white-space:normal;text-align:left"><textarea data-preg="${c}|texto" rows="2" aria-label="Respuesta a ${c}" placeholder="Respuesta">${esc(PREG[c]?.texto || '')}</textarea><input data-preg="${c}|quien" aria-label="Quién respondió ${c}" placeholder="Quién respondió" value="${esc(PREG[c]?.quien || '')}"></td></tr>`).join('')}</tbody></table></div></div>`;
+}
 function confView() {
   const c = S.cfg;
   return `<div class="sec">
@@ -564,7 +580,7 @@ function confView() {
   <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap"><select data-rule-prod>${c.products.map((p) => `<option value="${p.id}">${esc(p.nombre)}</option>`).join('')}</select>
     <select data-rule-dia>${DIAS_LARGO.map((d, i) => `<option value="${i}">${d}</option>`).join('')}</select><button data-act="rule-dia">Prohibir ese día</button>
     <select data-rule-p2>${c.products.map((p) => `<option value="${p.id}">${esc(p.nombre)}</option>`).join('')}</select><button data-act="rule-mismo">No correr el mismo día que el de la izquierda</button></div>
-  <h2>Costo de las alternativas</h2>
+  <h2>Costo de las alternativas ${supuesto('D8')}</h2>
   <p class="muted small">Pesos con los que se compara cada alternativa. Son supuestos para discutir con Producción, no costos reales de Ramo.</p>
   <div style="display:flex;gap:10px;flex-wrap:wrap">${[['extra', 'Hora extra'], ['sinCubrir', 'Hora sobre la capacidad'], ['adelantado', 'Día de inventario adelantado'], ['secuencia', 'Cambio de secuencia']].map(([k, n]) => `<label class="small">${n}<br><input type="number" step="any" min="0" data-costo="${k}" value="${costosDe(c)[k]}" style="width:110px"></label>`).join('')}
   <button data-act="costos-reset" style="align-self:flex-end">Valores por defecto</button></div>
@@ -652,6 +668,7 @@ function bind() {
     if ((el = g('[data-orddel]'))) { const [p, d, q] = el.dataset.orddel.split('|'); return pushOp({ t: 'orderDel', prod: p, date: d, qty: +q }); }
     if ((el = g('[data-act]'))) return act(el.dataset.act);
   };
+  root.oninput = (e) => { const t = e.target; if (!t.matches?.('[data-preg]')) return; const [c, k] = t.dataset.preg.split('|'); (PREG[c] ||= {})[k] = t.value; guardarPreg(); };
   root.onchange = (e) => {
     const t = e.target;
     if (t.matches('[data-fam]')) { S.familia = t.value; return render(); }
@@ -877,6 +894,8 @@ function act(a) {
       S.scenarios.push({ name, ops: JSON.parse(JSON.stringify(S.ops)), week: S.week }); toast('Escenario guardado'); });
     case 'scen-open': return modalEscenarios();
     case 'resumen': return modalResumen();
+    case 'preg-xlsx': { const f = filasPreguntas(PREG); return descargarHojas([{ nombre: 'Por confirmar', aoa: [Object.keys(f[0]), ...f.map((r) => Object.values(r))] }], 'por_confirmar_con_ramo.xlsx'); }
+    case 'preg-copiar': { const t = textoPreguntas(PREG); return (navigator.clipboard?.writeText(t) ?? Promise.reject()).then(() => toast('Lista copiada como texto'), () => openModal(`<h2>Copiar como texto</h2><textarea readonly rows="12" style="width:100%">${esc(t)}</textarea>`)); }
     case 'load': return modalCarga();
     case 'export-plan': return exportPlan();
     case 'rule-dia': S.cfg.rules.push({ tipo: 'dia_no_permitido', prod: v('[data-rule-prod]'), dia: +v('[data-rule-dia]') }); return render();

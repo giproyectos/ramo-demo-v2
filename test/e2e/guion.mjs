@@ -233,8 +233,22 @@ try {
   const hist = await pg.locator('body').innerText();
   ok(hist.includes('Plan enviado a Distribución') && hist.includes('Plan ajustado') && hist.includes('Plan devuelto') && hist.includes('Ana Prueba') && !/\bProducción\b.*Plan enviado/.test(hist), 'A2/B1: el historial registra cada paso de estado con el nombre de quien lo hizo');
   await pg.click('[data-tab="plan"]');
-  await pg.click('[data-tab="cap"]'); await pg.click('[data-turn]');
-  ok(await pg.locator('#toast').isVisible(), 'en Oficial no se puede editar');
+  await pg.click('[data-tab="cap"]');
+  ok(await pg.locator('[data-turn]').first().isDisabled(), 'en Oficial no se puede editar: los +/− de turnos están deshabilitados');
+  const activosQueFallan = await pg.evaluate(() => [...document.querySelectorAll('#app button[data-act="parada"],#app button[data-act="apply"],#app button[data-act="alt-find"],#app button[data-act="prev-load"]')].filter((b) => !b.disabled).length);
+  ok(activosQueFallan === 0, 'S2: en Oficial «Parada o festivo», «Ver alternativas» y «Aplicar» no están activos');
+  ok((await pg.locator('[data-act="resumen"]').isEnabled()) && (await pg.locator('[data-act="export-plan"]').count() + await pg.locator('.oficial-aviso [data-act="nueva-version"]').count()) >= 1, 'S2: siguen activos los botones de solo lectura');
+  // Pulido 3: página «Por confirmar con Ramo»
+  await pg.click('[data-tab="preg"]');
+  ok((await pg.locator('table.preg tbody tr').count()) === 12 && (await pg.locator('.oficial-aviso').count()) === 0, 'P3: la página lista D1–D12');
+  await pg.fill('[data-preg="D8|texto"]', 'Pesos reales: 4, 15, 1, 1'); await pg.fill('[data-preg="D8|quien"]', 'Miguel');
+  await pg.reload(); await pg.waitForSelector('.banner'); await pg.click('[data-tab="preg"]');
+  ok((await pg.inputValue('[data-preg="D8|quien"]')) === 'Miguel', 'P3: la respuesta y quién respondió se guardan al recargar');
+  const [dlP] = await Promise.all([pg.waitForEvent('download', { timeout: 5000 }), pg.click('[data-act="preg-xlsx"]')]);
+  ok(dlP.suggestedFilename() === 'por_confirmar_con_ramo.xlsx', 'P3: exporta la lista a Excel');
+  await pg.click('[data-tab="conf"]');
+  ok((await pg.locator('#app').innerText()).toLowerCase().includes('supuesto · d8'), 'P3: nota «Supuesto · D8» junto a los pesos de costo');
+  await pg.click('[data-tab="cap"]'); await pg.click('[data-act="resumen"]'); await pg.click('#m-cancel').catch(() => {});
 
   // RF-13: salida a SAP de la versión oficial; la huella mostrada coincide con la del archivo descargado
   await pg.click('[data-tab="plan"]'); await pg.click('[data-act="versiones"]'); await pg.click('[data-sap]');
@@ -246,7 +260,12 @@ try {
   ok(dl3.suggestedFilename().startsWith('SAP_') && createHash('sha256').update(csv).digest('hex') === hash, 'RF-13: la huella SHA-256 mostrada coincide con el archivo descargado');
   await pg.click('#m-cancel'); await pg.click('[data-tab="conf"]');
   ok((await pg.locator('body').innerText()).includes('Salida a SAP de v1'), 'RF-13: la salida queda en el historial');
-} catch (e) { fallos++; console.error('Excepción:', e.message.split('\n')[0]); }
+  // Pulido 1: reiniciar demo deja la pantalla como en la primera carga y conserva el nombre
+  await pg.click('[data-tab="plan"]'); await pg.click('.top [data-act="reset"]'); await pg.click('#m-ok'); await pg.waitForSelector('.banner');
+  const inicial = await pg.locator('.estado').innerText(); const versiones = await pg.locator('[data-act="versiones"]').innerText();
+  ok(/inicial/i.test(inicial) && /\(0\)/.test(versiones), 'P1: tras reiniciar: estado Inicial y «Versiones oficiales (0)»');
+  ok((await pg.locator('#modal').isHidden()) && /Semana 1 · 7 dic/.test(await pg.locator('.titular').innerText()), 'P1: tras reiniciar no vuelve a pedir el nombre y arranca en la semana 1');
+} catch (e) { fallos++; console.error('Excepción:', e.message.split('\n').slice(0,14).join(' | ')); }
 
 ok(errs.length === 0, 'sin errores de consola' + (errs.length ? ': ' + errs.join(' | ') : ''));
 await b.close(); srv.close();

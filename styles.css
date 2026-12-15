@@ -334,3 +334,29 @@ input.bloqueado,select.bloqueado,textarea.bloqueado{opacity:.55;cursor:not-allow
   .oficial-aviso{margin-left:12px!important;margin-right:12px}
   #app .bar{flex-wrap:wrap}
 }
+
+/* Notas de supuesto (D1–D12) y página «Por confirmar con Ramo» */
+.supuesto{display:inline-block;font:700 12px/1 var(--texto);letter-spacing:.06em;text-transform:uppercase;padding:3px 7px;border:1px solid var(--tinta);background:var(--ambar-tenue,#FBEFCB);color:var(--tinta);vertical-align:middle;margin-right:4px}
+table.preg textarea,table.preg input{width:100%;box-sizing:border-box}
+table.preg td{vertical-align:top}
+button.bloqueado{opacity:.45;cursor:not-allowed}
+
+.pagina-preg{margin-top:26px;margin-right:28px;margin-bottom:40px;margin-left:calc(var(--rail) + 28px)!important}
+@media (max-width:900px){.pagina-preg{margin-left:12px!important;margin-right:12px}}
+
+.top>button.reiniciar{margin-top:8px;background:transparent;border-color:transparent;color:var(--celadon);opacity:.7;font-size:13px;text-decoration:underline;text-align:left}
+.top>button.reiniciar:hover:not(:disabled){opacity:1;background:transparent;color:#fff;border-color:transparent}
+
+/* Proyector de 1280×720: la rejilla de capacidad muestra los siete días sin desplazarse */
+@media (min-width:901px) and (max-width:1440px){
+  .layout{grid-template-columns:minmax(0,1fr) 260px;gap:16px;padding-left:20px;padding-right:20px}
+  .grid td{min-width:84px;padding:4px 3px}
+  .grid td:first-child{min-width:96px}
+  .cell{padding:4px 5px}
+  .cell.run b{font-size:22px}
+}
+@media (min-width:901px) and (max-width:1440px){
+  .turn{font-size:0;gap:2px}.turn button,.turn b{font-size:13px}
+  .turn button{min-width:20px}
+}
+@media (min-width:901px) and (max-width:1440px){.turn b{color:var(--celadon)}}

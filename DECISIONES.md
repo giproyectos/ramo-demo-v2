@@ -153,3 +153,11 @@ La carga de Excel usa un formato propio (cuatro hojas: necesidad, inventario_y_o
 - **Servidor:** pruebas directas al endpoint con inventario de 1e12, 9 turnos, horas de parada −3, extensión de 30 h y cobertura de 400 días; todas dan 400 (se suman a las que ya existían).
 - **Pantallas angostas:** una sola columna, la tabla del plan se desplaza hacia el lado y la barra de borrador deja de tapar el contenido (antes una regla posterior anulaba la columna única).
 - **Umbral del aviso de valor raro (1.4):** sin respuesta de Ramo, se deja «más de ×10» (un valor exactamente ×10 no avisa).
+
+## Pulido para el demo (15 de diciembre)
+
+- **Reiniciar demo:** además del botón de Configuración, hay uno discreto al pie de la barra lateral (solo sin servidor). Pide confirmación, borra el trabajo guardado y vuelve a datos de ejemplo, estado Inicial y «Versiones oficiales (0)». Conserva el nombre de quien trabaja y las respuestas de la página «Por confirmar con Ramo».
+- **Semana oficial:** además de los campos, se deshabilitan los botones que cambian algo (turnos, parada o festivo, alternativas, cargar como borrador, aplicar, deshacer, cargar archivo, etc.). Siguen activos navegar, el resumen, exportar y «Crear nueva versión».
+- **Por confirmar con Ramo (06):** lista D1–D12 con pregunta, qué cambia y un campo de respuesta y de quién respondió; se guarda en el navegador (`ramo-preguntas`), se exporta a Excel o se copia como texto. Notas «Supuesto · D1» (titular), «Supuesto · D8» (pesos de costo) y «Provisional · D9» (Salida a SAP).
+- **1280×720:** la rejilla de capacidad muestra seis de los siete días sin desplazarse (el domingo queda a un desplazamiento), con la columna lateral más angosta.
+- Revisado: sin números inventados con el ritmo vacío, foco visible con Tab en todos los controles, Escape cierra las ventanas, sin textos cortados en alertas.
