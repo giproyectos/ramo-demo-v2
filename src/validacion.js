@@ -72,7 +72,7 @@ export function validarValor(tipo, v, { maxTurnos = MAX_TURNOS } = {}) {
       if (Math.abs(v) > MAX_VALOR) return no('Ese ajuste es demasiado grande (más de cien millones).');
       return { ok: true };
     case 'cobertura': // días de cobertura o de periodo del stock objetivo
-      if (!Number.isInteger(v) || v < 0 || v > 365) return no('Los días van de 0 a 365 (enteros).');
+      if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 365 || Math.abs(v * 10 - Math.round(v * 10)) > 1e-9) return no('Los días van de 0 a 365 (con una decimal como máximo).');
       return { ok: true };
     case 'fecha': return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? { ok: true } : no('Fecha no válida.');
     default: return no(`Tipo de valor desconocido: ${tipo}`);

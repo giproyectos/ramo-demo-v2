@@ -8,6 +8,8 @@ import { puede, ROLES, COMPARTIDO, OPS_DATOS } from './permisos.js';
 import { leerNumero, validarValor, validarOp, plausibilidad } from './validacion.js';
 import { hayServidor, llamar, guardarToken, hayToken } from './servidor.js';
 import { hojasPlan } from './exportar.js';
+import { historiaEjemplo } from './historia.js';
+import { sugerirCobertura, factoresEsperados, conCapacidadEsperada, avisosAjuste } from './modelos.js';
 import { PREGUNTAS, filasPreguntas, textoPreguntas } from './preguntas.js';
 import { crearOficial, siguienteNumero, compararVersiones, etiqueta, planMatriz, semanasRojas } from './versiones.js';
 import { planCerrado, listaPlantas, confirmar, alertasConfirmacion, filasPorPlanta, plantaDe, planeadoSemana } from './confirmacion.js';
@@ -73,9 +75,25 @@ function sinPermiso(cap) {
   toast(`Tu rol (${ROLES[USO.usuario.rol]}) no permite esta acción.`);
   return true;
 }
+const descr = (o) => describeOp(o, cfg) + (o.nota ? ` · ${o.nota}` : '');
 const draftCfg = () => applyOps(S.cfg, S.prev ? [...S.ops, ...S.prev.ops] : S.ops);
-let res, cfg;
-function recalc() { cfg = draftCfg(); res = compute(cfg); }
+// Fase 2 (capa opcional, apagada por defecto): su estado vive solo en memoria; no entra en los datos del plan, el historial ni las versiones.
+const F2 = { on: false, capacidad: 'nominal', servicio: 90 };
+let _hist = null;
+const HIST = () => (_hist ||= historiaEjemplo());
+const factoresF2 = () => factoresEsperados(HIST().lineas);
+const ETIQUETA_F2 = '<span class="etiqueta-f2">Cálculo real · historia de ejemplo</span>';
+let res, resNom, cfg;
+function recalc() {
+  cfg = draftCfg(); resNom = compute(cfg);
+  res = F2.on && F2.capacidad === 'esperada' ? compute(conCapacidadEsperada(cfg, factoresF2())) : resNom;
+}
+// Una semana que cabe con la capacidad nominal pero no con la esperada: «Cabe, sin margen». Se decide aquí, comparando dos corridas.
+function resumenSem(w) {
+  const x = weekSummary(res, w);
+  if (res !== resNom && x.red && !weekSummary(resNom, w).red) return { ...x, estado: 'sinmargen', red: false };
+  return x;
+}
 const wStart = (w = S.week) => addDays(cfg.startDate, w * 7);
 const prod = (id) => cfg.products.find((p) => p.id === id);
 const families = () => [...new Set(cfg.products.map((p) => p.familia))];
@@ -91,7 +109,7 @@ const ed = (k) => (cfg.editados?.[k] ? ' class="editado" title="Editado a mano; 
 function toast(m) { const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => (t.hidden = true), 2600); }
 const LOCK_MSG = 'Semana oficial: solo lectura. Crea una nueva versión para cambiarla.';
 // Con la semana oficial nada se escribe: los campos se deshabilitan y un texto fijo explica por qué.
-const SIEMPRE_ACTIVOS = '[data-fam],[data-flujo],[data-seq],[data-confirmante],[data-tab]';
+const SIEMPRE_ACTIVOS = '[data-f2-serv],[data-f2-cap],[data-fam],[data-flujo],[data-seq],[data-confirmante],[data-tab]';
 function bloquearCampos() {
   document.querySelectorAll('#app .layout input,#app .layout select,#app .layout textarea,#app .plan input,#app .plan select,#app table input,#app table select,#app .side input,#app .side select,#app .side textarea,#app [data-cfg],#app [data-netted]').forEach((el) => {
     if (el.matches(SIEMPRE_ACTIVOS)) return;
@@ -99,7 +117,7 @@ function bloquearCampos() {
   });
   document.querySelectorAll(`#app ${BOTONES_QUE_CAMBIAN.split(',').join(',#app ')}`).forEach((b) => { b.disabled = true; b.classList.add('bloqueado'); });
 }
-const BOTONES_QUE_CAMBIAN = '[data-turn],[data-orddel],[data-restore],[data-alt-view],[data-alt-try],[data-alt-ir],' + ['load', 'redo', 'undo', 'so-apply', 'seq-save', 'seq-change', 'scen-save', 'rule-mismo', 'rule-dia', 'prev-load', 'parada', 'ord-add', 'mv', 'qty', 'discard', 'apply', 'alt-find', 'adj-plan', 'costos-reset'].map((a) => `[data-act="${a}"]`).join(',');
+const BOTONES_QUE_CAMBIAN = '[data-turn],[data-orddel],[data-restore],[data-alt-view],[data-alt-try],[data-alt-ir],' + ['load', 'redo', 'undo', 'so-apply', 'seq-save', 'seq-change', 'scen-save', 'rule-mismo', 'rule-dia', 'prev-load', 'parada', 'ord-add', 'mv', 'qty', 'discard', 'apply', 'alt-find', 'adj-plan', 'costos-reset', 'f2-usar'].map((a) => `[data-act="${a}"]`).join(',');
 function avisoOficial() {
   const n = verActual();
   return `<div class="oficial-aviso" role="status"><b>Semana oficial v${n} — solo lectura.</b> Crea una nueva versión para cambiarla. ${puedeCap('plan') ? '<button data-act="nueva-version">Crear nueva versión</button>' : ''}</div>`;
@@ -129,6 +147,7 @@ function render() {
       <h1><span class="marca">Ramo</span><span>Capacidad y programación</span></h1>
     </div>
     <button data-act="roll" title="Cierra la semana 1 y abre una nueva al final del horizonte">Abrir semana siguiente ›</button>
+    <button class="f2-switch" role="switch" aria-checked="${F2.on}" data-act="f2" title="Capa opcional: cobertura sugerida, capacidad esperada y aviso de ajustes. Todo se calcula aquí con una historia de ejemplo."><span class="f2-knob"></span>Fase 2: propuesta con IA (simulada)</button>
     ${USO.modo === 'local' ? '<button class="reiniciar" data-act="reset" title="Borra el trabajo guardado en este navegador y vuelve a los datos de ejemplo">Reiniciar demo</button>' : ''}
     ${USO.modo === 'servidor' ? `<span class="meta">${esc(USO.usuario.nombre)} · ${ROLES[USO.usuario.rol]}${USO.usuario.planta ? ' · ' + esc(USO.usuario.planta) : ''}${puedeCap('plan') ? '' : puedeCap('datos') ? ' · solo datos de entrada' : puedeCap('confirmar') ? ' · confirma su planta' : ' · solo lectura'} <button data-act="salir">Salir</button></span>` : ''}
     <div class="tabs">
@@ -149,11 +168,13 @@ function render() {
 
 // Titular de la semana: responde de un vistazo «¿cabe?», «¿cuál es la próxima que no cabe?» y «¿qué hay sin aplicar?».
 function titular() {
-  const w = S.week, sm = weekSummary(res, w), ws = wStart(w), we = addDays(ws, 6);
-  let prox = -1; for (let i = w + 1; i < cfg.nWeeks; i++) if (weekSummary(res, i).red) { prox = i; break; }
+  const w = S.week, sm = resumenSem(w), ws = wStart(w), we = addDays(ws, 6);
+  let prox = -1; for (let i = w + 1; i < cfg.nWeeks; i++) if (resumenSem(i).red) { prox = i; break; }
   const fams = familiasConRojo(res, w), avisoRitmo = sm.sinRitmo.length ? ` <span class="chip sinritmo">? Falta el ritmo de ${esc(sm.sinRitmo.join(', '))}</span>` : '';
   const cuerpo = sm.estado === 'nocabe'
     ? `<span class="chip rojo">✗ No cabe</span> <b>${H1(sm.over)} h sobre la capacidad</b> · ${N(sm.unmet)} sin cubrir${fams.length ? ' · ' + esc(fams.join(', ')) : ''}${avisoRitmo}`
+    : sm.estado === 'sinmargen'
+      ? `<span class="chip margen">~ Cabe, sin margen</span> <b>${H1(sm.over)} h sobre la capacidad esperada</b> · cabe con la capacidad nominal, no con la esperada`
     : sm.estado === 'sincalcular'
       ? `<span class="chip sinritmo">? No se puede calcular</span> <b>Falta el ritmo de ${esc(sm.sinRitmo.join(', ') || 'un producto')}</b> · su carga no cuenta, así que no se puede afirmar que cabe`
       : '<span class="chip verde">✓ Cabe</span> <b>0 h sobre la capacidad</b> · 0 sin cubrir';
@@ -162,7 +183,7 @@ function titular() {
   else l2 = sm.estado !== 'cabe' ? 'Ninguna otra semana del horizonte tiene problema.' : `✓ Ninguna semana del horizonte (${cfg.nWeeks}) tiene problema.`;
   const ultima = w === cfg.nWeeks - 1 ? '<div class="small muted">Esta es la última semana del horizonte: depende de datos que todavía no están cargados (necesidad, órdenes y cobertura más allá del borde), así que es la menos confiable.</div>' : '';
   const n = S.ops.length, l3 = `${supuesto('D1')} · Corte ${dshort(cfg.corte)} · ${S.source === 'Datos de ejemplo' ? 'Datos de ejemplo' : esc(S.source)}${S.history[0] ? ' · última acción: ' + esc(S.history[0].when) : ''}${n ? ` · <b>${n} cambio${n > 1 ? 's' : ''} sin aplicar</b> <button data-tab="cap">Revisar</button>` : ''}`;
-  return `<div class="titular ${sm.estado === 'nocabe' ? 'mal' : sm.estado === 'sincalcular' ? 'sin' : 'bien'}" role="status" aria-live="polite"><div class="num" aria-hidden="true"><small>Semana</small>S${w + 1}</div><div><b>Semana ${w + 1} · ${dshort(ws)} al ${dshort(we)}</b> ${cuerpo}</div><div class="small">${l2}</div><div class="small muted">${l3}</div>${ultima}</div>`;
+  return `<div class="titular ${sm.estado === 'nocabe' ? 'mal' : sm.estado === 'sincalcular' ? 'sin' : sm.estado === 'sinmargen' ? 'margen' : 'bien'}" role="status" aria-live="polite"><div class="num" aria-hidden="true"><small>Semana</small>S${w + 1}</div><div><b>Semana ${w + 1} · ${dshort(ws)} al ${dshort(we)}</b> ${cuerpo}</div><div class="small">${l2}</div><div class="small muted">${l3}</div>${ultima}</div>`;
 }
 
 function previewBar() {
@@ -228,8 +249,8 @@ function planView() {
       <span class="sp"></span>
       <button data-act="versiones">Versiones oficiales (${S.oficiales.length})</button><button data-act="load">Cargar archivo</button><button data-act="export-plan">Exportar plan</button></div>
     <div class="layout"><div class="card scroll plan"><table><thead><tr><th>Producto · cantidad a producir</th>${W.map((w) => {
-      const s = weekSummary(res, w);
-      return `<th class="${w === 0 ? 'cur' : ''}" style="text-align:center">S${w + 1}<br><small class="muted">${dshort(addDays(cfg.startDate, w * 7))}${w === 0 ? ' · actual' : ''}</small><br><button class="link small" data-gocap="${w}">${s.estado === 'nocabe' ? '<span class="chip rojo">✗ no cabe</span>' : s.estado === 'sincalcular' ? '<span class="chip sinritmo">? sin calcular</span>' : '<span class="chip verde">✓ cabe</span>'}</button></th>`;
+      const s = resumenSem(w);
+      return `<th class="${w === 0 ? 'cur' : ''}" style="text-align:center">S${w + 1}<br><small class="muted">${dshort(addDays(cfg.startDate, w * 7))}${w === 0 ? ' · actual' : ''}</small><br><button class="link small" data-gocap="${w}">${s.estado === 'nocabe' ? '<span class="chip rojo">✗ no cabe</span>' : s.estado === 'sinmargen' ? '<span class="chip margen">~ sin margen</span>' : s.estado === 'sincalcular' ? '<span class="chip sinritmo">? sin calcular</span>' : '<span class="chip verde">✓ cabe</span>'}</button></th>`;
     }).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
     <div class="side">${sel || `<div class="card"><h3>Detalle</h3><p class="muted">Haz clic en una cantidad para ver de dónde sale, ajustarla o cambiar el stock objetivo.</p></div>`}
     ${changesCard()}</div></div>`;
@@ -260,6 +281,7 @@ function planDetail({ prod: pid, week: w }) {
     <input data-adj-motivo placeholder="Motivo (obligatorio)" style="width:100%;margin-top:6px"><button data-act="adj-plan" style="margin-top:6px" ${a.runs.length ? '' : 'disabled'}>Registrar ajuste</button>
     <h3 style="margin-top:10px">Stock objetivo (esta semana)</h3>
     <div class="small muted">Objetivo fijo: <b>${N(stockValue({ ...sv, metodo: 'fijo' }))}</b> · Objetivo por cobertura: <b>${N(stockValue({ ...sv, metodo: 'cobertura' }))}</b></div>
+    ${F2.on ? tarjetaCobertura(p, sv, w) : ''}
     <select data-so-metodo><option value="fijo" ${sv.metodo === 'fijo' ? 'selected' : ''}>Cantidad fija</option><option value="cobertura" ${sv.metodo === 'cobertura' ? 'selected' : ''}>Días de cobertura</option></select>
     ${sv.metodo === 'fijo' ? `<input type="number" data-so-cant value="${sv.cantidad || 0}" style="width:100%;margin-top:4px">` :
       `<div class="small muted" style="margin-top:4px">Consumo diario = suma de los periodos ÷ estos días</div>
@@ -267,6 +289,26 @@ function planDetail({ prod: pid, week: w }) {
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:4px"><input type="number" data-so-dp value="${diasTotalesDe(sv)}" title="Días totales de los periodos (21 o 15 según Ramo)" aria-label="Días totales de los periodos"><input type="number" data-so-dc value="${sv.diasCobertura || 0}" title="Días de cobertura"></div>
       <div class="small muted">Días totales de los periodos (21 o 15 según Ramo) · días de cobertura</div>`}
     <button data-act="so-apply" style="margin-top:6px">Aplicar stock objetivo</button></div>`;
+}
+// Pieza A (Fase 2): cobertura de stock sugerida a partir de la historia de ejemplo.
+function graficoHistoria(serie, banda) {
+  const W = 280, H = 70, vals = serie.flatMap((x) => [x.real, x.pronostico - banda, x.pronostico + banda]);
+  const lo = Math.min(...vals), hi = Math.max(...vals), X = (i) => 4 + (i * (W - 8)) / (serie.length - 1), Y = (v) => H - 4 - ((v - lo) / (hi - lo || 1)) * (H - 8);
+  const linea = (f) => serie.map((x, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(f(x)).toFixed(1)}`).join('');
+  const area = serie.map((x, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(x.pronostico + banda).toFixed(1)}`).join('') + serie.slice().reverse().map((x, i) => `L${X(serie.length - 1 - i).toFixed(1)},${Y(x.pronostico - banda).toFixed(1)}`).join('') + 'Z';
+  return `<svg class="f2-graf" viewBox="0 0 ${W} ${H}" role="img" aria-label="Pronóstico, real y banda del error de las ${serie.length} semanas anteriores"><path d="${area}" class="banda"/><path d="${linea((x) => x.pronostico)}" class="pron"/><path d="${linea((x) => x.real)}" class="real"/></svg>`;
+}
+function tarjetaCobertura(p, sv, w) {
+  const serie = HIST().demanda[p.id], serv = Math.min(99.9, Math.max(50, +F2.servicio || 90));
+  if (!serie) return `<div class="f2-card"><b>Cobertura sugerida</b> ${ETIQUETA_F2}<div class="small muted">Sin historia para este producto</div></div>`;
+  const m = sugerirCobertura(serie, { servicio: serv / 100 });
+  if (!m) return `<div class="f2-card"><b>Cobertura sugerida</b> ${ETIQUETA_F2}<div class="small muted">Sin historia para este producto</div></div>`;
+  const hoy = sv.metodo === 'cobertura' ? `${fnum(sv.diasCobertura || 0)} días` : 'cantidad fija';
+  return `<div class="f2-card"><b>Sugerido por el modelo: ${fnum(m.dias)} días de cobertura (hoy: ${hoy})</b> ${ETIQUETA_F2}
+    ${graficoHistoria(serie, m.z * m.sigma)}
+    <div class="small">Cubre el ${fnum(Math.round(m.cubre * 100))} % de las semanas según la historia de ejemplo (${m.semanas} semanas). Stock de seguridad: ${N(Math.round(m.stockSeguridad))}.</div>
+    <label class="small">Nivel de servicio (%) <input type="number" min="50" max="99.9" step="any" data-f2-serv value="${serv}" style="width:70px"></label>
+    <button data-act="f2-usar" ${m.dias > 0 ? '' : 'disabled'}>Usar sugerencia</button></div>`;
 }
 // Sugerencia de recorte: solo productos que corren el mismo día y en la misma línea que el faltante (RF-08).
 function sugerirRecorte(p, a) {
@@ -285,9 +327,17 @@ function sugerirRecorte(p, a) {
 }
 
 // ---------------- Capacidad y programación ----------------
+function selectorCapacidad() {
+  const b = (k, t) => `<button data-f2-cap="${k}" aria-pressed="${F2.capacidad === k}" class="${F2.capacidad === k ? 'on' : ''}">${t}</button>`;
+  return `<span class="f2-cap" role="group" aria-label="Capacidad"><b>Capacidad:</b> ${b('nominal', 'Nominal')}${b('esperada', 'Esperada')} ${ETIQUETA_F2}</span>`;
+}
+function leyendaEsperada() {
+  const f = factoresF2();
+  return `<div class="small f2-ley"><span class="chip margen">~ Cabe, sin margen</span> Esperada = lo que se cumplió en 8 de cada 10 semanas de la historia de ejemplo (${Object.entries(f).map(([l, v]) => `${esc(cfg.lines[l]?.nombre || l)} ${fnum(Math.round(v * 1000) / 10)} %`).join(' · ')}). Las celdas muestran el efecto de esa capacidad. ${ETIQUETA_F2}</div>`;
+}
 function capView(sm) {
   const w = S.week, a = w * 7, days = Array.from({ length: 7 }, (_, i) => addDays(wStart(), i));
-  const strip = Array.from({ length: cfg.nWeeks }, (_, i) => { const x = weekSummary(res, i), g = x.red ? Math.max(1, sev(x.av ? x.over / x.av : 1)) : 0; const nom = x.estado === 'nocabe' ? 'No cabe' : x.estado === 'sincalcular' ? 'No se puede calcular' : 'Cabe', sim = x.estado === 'nocabe' ? '✗' : x.estado === 'sincalcular' ? '?' : '✓'; return `<button data-week="${i}" class="${x.red ? 'rojo sev' + g : x.estado === 'sincalcular' ? 'sinritmo' : 'verde'} ${i === w ? 'cur' : ''}" title="S${i + 1} · ${dshort(addDays(cfg.startDate, i * 7))} · ${nom}" aria-label="Semana ${i + 1}: ${nom.toLowerCase()}">${sim} ${i + 1}</button>`; }).join('');
+  const strip = Array.from({ length: cfg.nWeeks }, (_, i) => { const x = resumenSem(i), g = x.red ? Math.max(1, sev(x.av ? x.over / x.av : 1)) : 0; const nom = x.estado === 'nocabe' ? 'No cabe' : x.estado === 'sinmargen' ? 'Cabe, sin margen' : x.estado === 'sincalcular' ? 'No se puede calcular' : 'Cabe', sim = x.estado === 'nocabe' ? '✗' : x.estado === 'sinmargen' ? '~' : x.estado === 'sincalcular' ? '?' : '✓'; return `<button data-week="${i}" class="${x.red ? 'rojo sev' + g : x.estado === 'sincalcular' ? 'sinritmo' : x.estado === 'sinmargen' ? 'margen' : 'verde'} ${i === w ? 'cur' : ''}" title="S${i + 1} · ${dshort(addDays(cfg.startDate, i * 7))} · ${nom}" aria-label="Semana ${i + 1}: ${nom.toLowerCase()}">${sim} ${i + 1}</button>`; }).join('');
   let body = '';
   for (const fam of families().filter((f) => !S.familia || f === S.familia)) {
     const ps = cfg.products.filter((p) => p.familia === fam), lid = ps[0].linea, line = cfg.lines[lid];
@@ -321,9 +371,11 @@ function capView(sm) {
       <span class="muted small">Corte: ${dshort(cfg.corte)}</span>
       <label>Secuencia <select data-seq>${Object.keys(S.sequences).map((k) => `<option ${k === S.seqName ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select></label>
       <button class="primary" data-act="parada">Parada o festivo</button>
+      ${F2.on ? selectorCapacidad() : ''}
       <span class="sp"></span><button class="primary" data-act="resumen">Resumen para la reunión</button>
       <details class="mas"><summary>Más ▾</summary><div><button data-act="seq-change">Cambiar secuencia</button><button data-act="seq-save">Guardar como secuencia</button><button data-act="export-plan">Exportar</button><button data-act="load">Cargar archivo</button></div></details></div>
     <div class="strip">${cfg.nWeeks} semanas: ${strip} <span style="margin-left:8px"><span class="chip verde">✓ Cabe</span> <span class="chip rojo">✗ No cabe</span> <span class="chip sinritmo">? Sin calcular</span> <span class="muted">(más oscuro = más grave)</span></span></div>
+    ${F2.on && F2.capacidad === 'esperada' ? leyendaEsperada() : ''}
     <div class="layout"><div class="card scroll"><table class="grid"><thead><tr><th>Familia / producto</th>${days.map((d, i) => `<th class="dh" draggable="true" data-dh="${d}">${DIAS[i]}<small>${dshort(d)}</small></th>`).join('')}<th>Semana</th></tr></thead><tbody>${body}</tbody></table></div>
     <div class="side"><div class="card"><h3>Alertas (${gr.length} ${gr.length === 1 ? 'causa' : 'causas'})</h3>${gr.length ? gr.map((g) => `<div class="alert ${g.tipo === 'sinritmo' ? 'warn' : ''}" data-alert="${g.indice}" tabindex="0"><b>▲ ${esc(g.titulo)}</b>${g.tipo === 'carga' ? `<br>${g.productos.length ? esc(g.productos.join(', ')) + ' · ' : ''}${N(g.unidades)} sin cubrir · ${H1(g.horas)} h sobre la capacidad<br><span class="small muted">${esc(rangoDias(g))}</span> <button data-alt-ir="${esc(g.familia)}">Ver alternativas</button>` : ''}</div>`).join('') : '<span class="ok">✓ Todo cabe esta semana.</span>'}</div>
       <div class="card"><h3>Detalle de la celda</h3>${detail}</div>${changesCard()}
@@ -376,16 +428,23 @@ function copiaEnviada(nota) {
 }
 // Aviso (no bloquea) de las semanas en rojo y las unidades que no caben; lo usan el envío a Distribución y el paso a Oficial.
 function avisoRojas(verbo) {
-  const rojas = semanasRojas(res); if (!rojas.length) return '';
+  const rojas = semanasRojas(resNom); if (!rojas.length) return '';
   const det = rojas.map((w) => {
-    const q = sinCubrirPorProducto(res, w);
+    const q = sinCubrirPorProducto(resNom, w);
     return `S${w + 1}${q.length ? ` (sin cubrir: ${q.map((x) => `${esc(x.nombre)} ${N(x.qty)} ${esc(x.unidad)}`).join(', ')})` : ''}`;
   });
   return `<p class="small"><b>Ojo:</b> el plan que ${verbo} tiene semanas en rojo: ${det.join('; ')}.</p>`;
 }
+// Pieza D (Fase 2): pista de la historia de ejemplo sobre lo que Distribución suele ajustar. No bloquea el envío.
+function avisoAjustesDistribucion() {
+  const casos = avisosAjuste(HIST().ajustes, (pid, dia) => !!resNom.rows[pid]?.[dia]?.run);
+  if (!casos.length) return '';
+  return `<div class="f2-card"><b>Lo que suele ajustar Distribución</b> ${ETIQUETA_F2}<ul>${casos.map((c) => `<li>${esc(prod(c.prod)?.nombre || c.prod)}, ${DIAS_LARGO[c.dia].toLowerCase()}: Distribución lo ${c.sentido === 'baja' ? 'bajó' : 'subió'} en ${c.veces} de las últimas ${c.de} semanas</li>`).join('')}</ul><div class="small muted">Es una pista de la historia de ejemplo; no bloquea el envío.</div></div>`;
+}
 function modalEnviar() {
   modalForm('Enviar el plan a Distribución', `<p class="small">Se guarda una copia de lo que sale hoy (${dshort(S.cfg.startDate)}, ${cfg.nWeeks} semanas). Cuando Distribución lo devuelva, la app te muestra qué cambió frente a esta copia.</p>
     ${avisoRojas('envías')}
+    ${F2.on ? avisoAjustesDistribucion() : ''}
     <label>Nota para Distribución (opcional)</label><input id="f-nota" placeholder="Ej. La semana 7 no cabe; propongo extender horas">
     <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="f-exp" checked style="width:auto"> Descargar el archivo para Distribución ahora</label>`, () => {
     const nota = $('#f-nota').value.trim(), exportar = $('#f-exp').checked;
@@ -518,7 +577,7 @@ function cellDetail({ prod: pid, date }) {
     <div class="small muted" style="margin-top:6px">Cambiar la cantidad del día</div><div style="display:flex;gap:6px"><input type="number" data-qty value="${r.planned}" style="width:100px"><input data-qty-motivo placeholder="Motivo" style="flex:1"><button data-act="qty">Cambiar</button></div></div>`;
 }
 function changesCard() {
-  return `<div class="card"><h3>Cambios en borrador</h3>${S.ops.length ? '<ol style="margin:0;padding-left:18px">' + S.ops.map((o) => `<li>${esc(describeOp(o, cfg))}</li>`).join('') + '</ol>' : '<span class="muted small">Ninguno.</span>'}</div>`;
+  return `<div class="card"><h3>Cambios en borrador</h3>${S.ops.length ? '<ol style="margin:0;padding-left:18px">' + S.ops.map((o) => `<li>${esc(descr(o))}</li>`).join('') + '</ol>' : '<span class="muted small">Ninguno.</span>'}</div>`;
 }
 
 // ---------------- Datos de entrada ----------------
@@ -620,6 +679,7 @@ function bind() {
     else if (e.target.closest('details.mas button')) document.querySelectorAll('details.mas[open]').forEach((d) => (d.open = false));
     const g = (sel) => e.target.closest(sel);
     let el;
+    if ((el = g('[data-f2-cap]'))) { F2.capacidad = el.dataset.f2Cap; return render(); }
     if ((el = g('[data-tab]'))) { S.tab = el.dataset.tab; if (S.tab === 'conf' && puedeCap('usuarios')) cargarUsuarios().then(render); return render(); }
     if ((el = g('[data-week]'))) { S.week = +el.dataset.week; S.sel = null; return render(); }
     if ((el = g('[data-gocap]'))) { S.week = +el.dataset.gocap; S.tab = 'cap'; return render(); }
@@ -672,6 +732,7 @@ function bind() {
   };
   root.oninput = (e) => { const t = e.target; if (!t.matches?.('[data-preg]')) return; const [c, k] = t.dataset.preg.split('|'); (PREG[c] ||= {})[k] = t.value; guardarPreg(); };
   root.onchange = (e) => {
+    if (e.target.matches?.('[data-f2-serv]')) { F2.servicio = +e.target.value || 90; return render(); }
     const t = e.target;
     if (t.matches('[data-fam]')) { S.familia = t.value; return render(); }
     if (t.matches('[data-seq]')) {
@@ -895,6 +956,16 @@ function act(a) {
       const name = v('#f-name').trim(); if (!name) return 'Escribe un nombre.';
       S.scenarios.push({ name, ops: JSON.parse(JSON.stringify(S.ops)), week: S.week }); toast('Escenario guardado'); });
     case 'scen-open': return modalEscenarios();
+    case 'f2': F2.on = !F2.on; if (!F2.on) F2.capacidad = 'nominal'; return render();
+    case 'f2-usar': {
+      const sp = S.selPlan; if (!sp) return;
+      const p = prod(sp.prod), serie = HIST().demanda[p.id], m = serie && sugerirCobertura(serie, { servicio: Math.min(99.9, Math.max(50, +F2.servicio || 90)) / 100 });
+      if (!m || !(m.dias > 0)) return toast('Sin historia para este producto.');
+      const sv = (cfg.stock?.[p.id]?.weeks?.[wStart(sp.week)]) || cfg.stock?.[p.id]?.default || { metodo: 'fijo', cantidad: 0 };
+      const conPeriodos = sv.metodo === 'cobertura' && (sv.periodos || []).length;
+      const periodos = conPeriodos ? [...sv.periodos] : [0, 1, 2].map((k) => res.rows[p.id].slice((sp.week + k) * 7, (sp.week + k) * 7 + 7).reduce((t, r) => t + (r?.need || 0), 0));
+      return pushOp({ t: 'stock', prod: p.id, week: wStart(sp.week), val: { metodo: 'cobertura', periodos, diasTotales: conPeriodos ? diasTotalesDe(sv) : 21, diasCobertura: m.dias }, nota: 'Sugerido por el modelo (historia de ejemplo)' });
+    }
     case 'resumen': return modalResumen();
     case 'preg-xlsx': { const f = filasPreguntas(PREG); return descargarHojas([{ nombre: 'Por confirmar', aoa: [Object.keys(f[0]), ...f.map((r) => Object.values(r))] }], 'por_confirmar_con_ramo.xlsx'); }
     case 'preg-copiar': { const t = textoPreguntas(PREG); return (navigator.clipboard?.writeText(t) ?? Promise.reject()).then(() => toast('Lista copiada como texto'), () => openModal(`<h2>Copiar como texto</h2><textarea readonly rows="12" style="width:100%">${esc(t)}</textarea>`)); }
@@ -960,7 +1031,7 @@ function modalParada() {
 }
 function modalApply() {
   if (!S.ops.length) return toast('No hay cambios en el borrador.');
-  modalForm(`Aplicar ${S.ops.length} cambio${S.ops.length > 1 ? 's' : ''}`, `<ol style="margin:0 0 8px;padding-left:18px">${S.ops.map((o) => `<li>${esc(describeOp(o, cfg))}</li>`).join('')}</ol>
+  modalForm(`Aplicar ${S.ops.length} cambio${S.ops.length > 1 ? 's' : ''}`, `<ol style="margin:0 0 8px;padding-left:18px">${S.ops.map((o) => `<li>${esc(descr(o))}</li>`).join('')}</ol>
     <label>Causa (obligatoria)</label><select id="f-causa"><option value="">Elige…</option>${CAUSAS.map((c) => `<option>${c}</option>`).join('')}</select>
     <label>Vigencia</label><select id="f-vig"><option value="1">Solo esta semana</option><option value="4">Desde esta semana por 1 mes</option><option value="13">Desde esta semana por 3 meses</option><option value="26">Desde esta semana por 6 meses</option></select>
     ${S.ops.some((o) => o.t === 'cal' && o.entry.tipo === 'extension') ? '<label>Horas extra aprobadas por (obligatorio)</label><input id="f-aprob" placeholder="Nombre de quien aprueba">' : ''}
@@ -969,7 +1040,7 @@ function modalApply() {
     if ($('#f-aprob')) { const q = $('#f-aprob').value.trim(); if (!q) return 'Las horas extra requieren aprobación: escribe quién las aprueba.'; causa += ` · horas extra aprobadas por ${q}`; }
     const weeks = +$('#f-vig').value, ops = repeatOps(S.ops, weeks);
     S.cfg = applyOps(S.cfg, ops);
-    for (const o of S.ops) S.history.unshift({ when: now(), who: autor(), what: describeOp(o, cfg) + (weeks > 1 ? ` (vigencia ${weeks} semanas)` : ''), causa });
+    for (const o of S.ops) S.history.unshift({ when: now(), who: autor(), what: descr(o) + (weeks > 1 ? ` (vigencia ${weeks} semanas)` : ''), causa });
     S.ops = []; S.redo = [];
     toast('Cambios aplicados');
   }, 'Aplicar');
@@ -1002,7 +1073,7 @@ function modalResumen() {
   openModal(`<h2>Resumen para la reunión · semana ${w + 1} (${dshort(wStart())})</h2><table><thead><tr><th>Familia</th><th>% de capacidad usada</th><th>Sin cubrir</th><th>Espacio libre</th><th>Horas sobre la capacidad</th></tr></thead><tbody>${rows}</tbody></table>
     <p class="small muted">Documento listo para proyectar: incluye familias, lo que queda sin cubrir y las últimas decisiones.</p>
     <button id="rz-print">Imprimir o guardar como PDF</button> <button id="rz-dl">Descargar documento</button>`, null);
-  const html = () => htmlReunion(datosReunion({ cfg, res, week: w, estado: ESTADOS[S.estado], oficiales: S.oficiales, history: S.history, source: S.source, ops: S.ops.length }));
+  const html = () => htmlReunion(datosReunion({ cfg, res: resNom, week: w, estado: ESTADOS[S.estado], oficiales: S.oficiales, history: S.history, source: S.source, ops: S.ops.length }));
   $('#rz-print').onclick = () => {
     const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;width:0;height:0;border:0'; document.body.appendChild(f);
     f.srcdoc = html(); f.onload = () => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch { toast('El navegador no permitió imprimir. Usa «Descargar documento».'); } setTimeout(() => f.remove(), 60000); };
@@ -1035,7 +1106,7 @@ function descargarHojas(hojas, archivo) {
   for (const h of hojas) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(h.aoa), h.nombre);
   XLSX.writeFile(wb, archivo);
 }
-function exportPlan() { descargarHojas(hojasPlan(cfg, res, previaParaExportar()), 'plan_de_produccion.xlsx'); }
+function exportPlan() { descargarHojas(hojasPlan(cfg, resNom, previaParaExportar()), 'plan_de_produccion.xlsx'); }
 function templateWB() {
   const wb = XLSX.utils.book_new(), c = S.cfg, rows = [['producto', 'fecha', 'cantidad', 'flujo']];
   for (const p of c.products) for (const [d, f] of Object.entries(c.need[p.id] || {})) for (const k of ['cedi', 'hd', 'export', 'innov']) if (f[k]) rows.push([p.id, d, f[k], k]);
