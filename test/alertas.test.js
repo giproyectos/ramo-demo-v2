@@ -23,9 +23,9 @@ test('Festivo del martes en Bloques: la causa lleva el nombre del festivo y el r
   const g = grupos(cfg, 0);
   assert.equal(g.length, 1);
   assert.equal(g[0].causa, 'Festivo del martes');
-  assert.equal(g[0].titulo, 'Festivo del martes · Bloques y tortas');
+  assert.equal(g[0].titulo, 'Festivo del martes · Ponqués');
   assert.equal(g[0].unidades, 2800);
-  assert.deepEqual(g[0].productos, ['Bloque']);
+  assert.deepEqual(g[0].productos, ['Ponqué Ramo Tradicional x 230 g']);
   assert.equal(rangoDias({ dias: [], desde: D(3) }), 'Jueves en adelante');
 });
 

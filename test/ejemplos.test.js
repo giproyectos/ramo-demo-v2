@@ -21,8 +21,8 @@ test('el archivo con cambios carga sin errores y los cambios aparecen en el resu
   const r = parseUpload(leer('ramo_datos_con_cambios.xlsx'), buildExample());
   assert.deepEqual(r.errors, []);
   const t = r.diff.join('\n');
-  assert.match(t, /Chocoramo x5/);
-  assert.match(t, /Ramito: inventario/);
-  assert.match(t, /Torta: cambian las órdenes/);
+  assert.match(t, /Chocoramo paquete x 5/);
+  assert.match(t, /Gansito x 37 g: inventario/);
+  assert.match(t, /Ponqué Gala Natural x 60 g: cambian las órdenes/);
   assert.match(t, /Calendario: 2 eventos/);
 });

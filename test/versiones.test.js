@@ -79,10 +79,10 @@ test('Listado por planta: planeado, confirmado y diferencia', () => {
   const cfg = buildExample(), res = compute(cfg);
   let conf = confirmar({}, { weekStart: START, prod: 'torta', plan: 6000, cant: 5000, por: 'Jefe', motivo: 'empaque', cuando: 't' });
   const l = listaPlantas(cfg, res, 0, conf);
-  assert.deepEqual(l.map((x) => x.planta), ['Planta Chocoramo', 'Planta Bloques', 'Planta Maíz']);
-  const torta = l.find((x) => x.planta === 'Planta Bloques').items.find((i) => i.prod === 'torta');
+  assert.deepEqual(l.map((x) => x.planta), ['Planta Chocoramo', 'Planta Ponqués', 'Planta Pasabocas']);
+  const torta = l.find((x) => x.planta === 'Planta Ponqués').items.find((i) => i.prod === 'torta');
   assert.deepEqual([torta.planeado, torta.confirmado, torta.diff, torta.estado], [6000, 5000, -1000, 'parcial']);
-  const bloque = l.find((x) => x.planta === 'Planta Bloques').items.find((i) => i.prod === 'bloque');
+  const bloque = l.find((x) => x.planta === 'Planta Ponqués').items.find((i) => i.prod === 'bloque');
   assert.equal(bloque.estado, 'pendiente');
 });
 
@@ -91,7 +91,7 @@ test('Una confirmación menor genera alerta de segunda ronda', () => {
   const conf = confirmar({}, { weekStart: START, prod: 'torta', plan: 6000, cant: 5000, por: 'Jefe', motivo: 'empaque', cuando: 't' });
   const a = alertasConfirmacion(cfg, res, 0, conf);
   assert.equal(a.length, 1);
-  assert.match(a[0].text, /Planta Bloques confirmó 5\.000 de 6\.000 de Torta: quedan 1\.000 sin confirmar. Segunda ronda\./);
+  assert.match(a[0].text, /Planta Ponqués confirmó 5\.000 de 6\.000 de Ponqué Gala Natural x 60 g: quedan 1\.000 sin confirmar. Segunda ronda\./);
 });
 
 test('Si el plan cambia después de confirmar, queda «por reconfirmar»', () => {
@@ -99,7 +99,7 @@ test('Si el plan cambia después de confirmar, queda «por reconfirmar»', () =>
   const conf = confirmar({}, { weekStart: START, prod: 'bloque', plan: 6000, cant: 6000, por: 'Jefe', cuando: 't' });
   const cfg2 = applyOps(cfg, [{ t: 'need', prod: 'bloque', date: D(1), flujo: 'cedi', val: 1300, antes: 1000 }]);
   const res2 = compute(cfg2);
-  const it = listaPlantas(cfg2, res2, 0, conf).find((x) => x.planta === 'Planta Bloques').items.find((i) => i.prod === 'bloque');
+  const it = listaPlantas(cfg2, res2, 0, conf).find((x) => x.planta === 'Planta Ponqués').items.find((i) => i.prod === 'bloque');
   assert.equal(it.estado, 'por reconfirmar');
   const a = alertasConfirmacion(cfg2, res2, 0, conf);
   assert.match(a[0].text, /el plan cambió.*6\.000 → 6\.300.*reconfirmar/);
@@ -111,9 +111,9 @@ test('Exportar por planta: una hoja por planta con lo planeado y lo confirmado',
   const conf = confirmar({}, { weekStart: START, prod: 'bloque', plan: 6000, cant: 6000, por: 'Jefe', cuando: 't' });
   const hojas = filasPorPlanta(cfg, res, 0, conf);
   assert.equal(hojas.length, 3);
-  const b = hojas.find((h) => h.planta === 'Planta Bloques');
+  const b = hojas.find((h) => h.planta === 'Planta Ponqués');
   assert.equal(b.filas[0][0], 'Producto');
-  const fila = b.filas.find((f) => f[0] === 'Bloque');
+  const fila = b.filas.find((f) => f[0] === 'Ponqué Ramo Tradicional x 230 g');
   assert.equal(fila[1], 1000); // lunes
   assert.deepEqual(fila.slice(8, 12), [6000, 6000, 0, 'confirmada']);
 });

@@ -70,22 +70,22 @@ try {
 
   // Paso 2 · festivo del martes en la línea de Bloques → rojo en Bloque
   await pg.click('[data-act="parada"]'); await pg.fill('#f-date', '2026-12-15'); await pg.selectOption('#f-line', 'bloques'); await pg.click('#m-ok');
-  ok((await pg.locator('.alert').allInnerTexts()).some((t) => /Bloque/.test(t)), 'paso 2: aparece el rojo en Bloque');
+  ok((await pg.locator('.alert').allInnerTexts()).some((t) => /Ponqué Ramo Tradicional/.test(t)), 'paso 2: aparece el rojo en el ponqué tradicional');
 
   // RF-08: la sugerencia de recorte no nombra a Ramito (no corre el mismo día que Bloque)
   await pg.click('[data-tab="plan"]'); await pg.click('[data-pc="bloque|0"]');
   const rec = await pg.locator('.side .alert.warn').first().innerText();
   if (process.env.VERBOSO) console.log(rec);
-  ok(rec.includes('No cabe') && !rec.includes('Ramito'), 'recorte: la sugerencia no nombra a Ramito');
+  ok(rec.includes('No cabe') && !rec.includes('Gansito'), 'recorte: la sugerencia no nombra al Gansito');
   await pg.click('[data-tab="cap"]');
 
   // Paso 3 · resolver con un turno extra el lunes (borrador, sin aplicar)
-  await pg.selectOption('[data-alt-fam]', 'Bloques y tortas'); await pg.click('[data-act="alt-find"]');
+  await pg.selectOption('[data-alt-fam]', 'Ponqués'); await pg.click('[data-act="alt-find"]');
   const t = await alt();
-  ok(t.includes('Agregar turno en Bloques y tortas') && t.includes('Lunes: +1 turno'), 'paso 3: propone un turno extra el lunes');
+  ok(t.includes('Agregar turno en Ponqués') && t.includes('Lunes: +1 turno'), 'paso 3: propone un turno extra el lunes');
   await pg.locator('[data-alt-try]').first().click();
   ok((await pg.locator('.draft b').textContent()) === 'Borrador: 2 cambios', 'paso 3: la alternativa entra al borrador');
-  ok(!(await pg.locator('.alert').allInnerTexts()).some((x) => /Bloque/.test(x)), 'paso 3: el rojo desaparece sin aplicar');
+  ok(!(await pg.locator('.alert').allInnerTexts()).some((x) => /Ponqué Ramo Tradicional/.test(x)), 'paso 3: el rojo desaparece sin aplicar');
 
   // Paso 4 · guardar y comparar escenario
   await pg.click('[data-act="scen-save"]'); await pg.fill('#f-name', 'Turno extra el lunes'); await pg.click('#m-ok');
@@ -117,7 +117,7 @@ try {
   await pg.click('[data-tab="plan"]'); await pg.click('[data-act="load"]');
   await pg.setInputFiles('#f-file', join(raiz, 'ejemplos/ramo_datos_con_cambios.xlsx')); await pg.waitForSelector('#up-out h3');
   let up = await pg.locator('#up-out').innerText();
-  ok(up.includes('Qué cambia') && up.includes('Ramito: inventario de 4.000 a 3.200'), 'paso 7: la carga muestra las diferencias');
+  ok(up.includes('Qué cambia') && up.includes('Gansito x 37 g: inventario de 4.000 a 3.200'), 'paso 7: la carga muestra las diferencias');
   const hojas = { necesidad: [{ producto: 'Bloque', fecha: 46364, flujo: 'cedi', cantidad: '1.250,5' }, { producto: 'Bloque', fecha: '2030-01-01', flujo: 'cedi', cantidad: 10 }] };
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(hojas.necesidad), 'necesidad');
   const tmp = join(mkdtempSync(join(tmpdir(), 'ramo-')), 'raro.xlsx'); writeFileSync(tmp, XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }));

@@ -31,9 +31,9 @@ Donde la especificación dejaba un **[Confirmar]**, se tomó el valor estándar 
 ## Datos de ejemplo
 - Semana base de 5.1 tomada de «Esquemas de Producción».
 - Chocoramo: 29.000 u/h y 3 turnos de 6,33 h efectivas (114 h por semana / 18 turnos). Sábado cubre sábado y domingo.
-- Ritmos inventados: Bloques y tortas 400 u/h (el del ejemplo de 6.6), Maíz 620 kg/h (rango de Maicitos).
+- Ritmos inventados: Ponqués 400 u/h (el del ejemplo de 6.6), Maíz 620 kg/h (rango de Maicitos).
 - Necesidades diarias inventadas, con una semana de promoción de Chocoramo (S7) que sale en rojo.
-- Turnos de Bloques y tortas: 1 el primer día de cada producto y 2 el segundo, como en el ejemplo de 6.6.
+- Turnos de Ponqués: 1 el primer día de cada producto y 2 el segundo, como en el ejemplo de 6.6.
 
 ## Alcance construido (fase 1)
 Plan de producción, capacidad y programación, configuración, ventana de carga con diferencias, escenarios, resumen para la reunión y exportación a Excel.
@@ -68,7 +68,7 @@ En «Capacidad y programación», el panel **Alternativas** busca cambios cuando
 - Por planta y producto: planeado (el plan final de la semana, lo que cabe), confirmado y diferencia. «Confirmar 100 %» o «Otra cantidad» con motivo obligatorio; también «Confirmar todo al 100 %» por planta. Cada confirmación guarda **quién**, cuándo y por qué, y va al historial. «Confirma» es un nombre o cargo escrito a mano [Confirmar con Ramo quién confirma y a qué nivel].
 - Una confirmación **menor** genera una alerta en Capacidad y programación («segunda ronda»). Si el plan cambia después, la confirmación queda **«por reconfirmar»** y también alerta.
 - «Exportar por planta» genera un Excel con una hoja por planta (plan por día, planeado, confirmado, diferencia, estado, quién y motivo).
-- La **planta de cada línea** es un dato inventado (Planta Chocoramo, Planta Bloques, Planta Maíz); se edita en Configuración.
+- La **planta de cada línea** es un dato inventado (Planta Chocoramo, Planta Ponqués, Planta Pasabocas); se edita en Configuración.
 - No incluido: lo entregado contra lo confirmado (seguimiento posterior).
 
 - Siguen sin resolverse: usuarios compartidos (requieren servidor) y el formato real de carga (requiere un archivo real de Ramo).
@@ -167,8 +167,13 @@ La carga de Excel usa un formato propio (cuatro hojas: necesidad, inventario_y_o
 ## Ajustes tras las llamadas con Fabio (15 de diciembre)
 
 - **Stock por cobertura:** consumo diario = suma de los periodos ÷ días totales de esos periodos; objetivo = consumo diario × días de cobertura. `diasPeriodo` pasa a `diasTotales` (por defecto 7 × periodos; los datos guardados con `diasPeriodo` se convierten a `diasPeriodo × periodos`). Sin periodos da 0. El panel del producto muestra «Objetivo fijo · Objetivo por cobertura».
-- **Datos de ejemplo:** stock de seguridad en Maíz picante (cobertura, 3 periodos, 21 días, 3 días) y Maíz queso (fijo, 300). No se puso en Chocoramo ni en Bloques porque movería las cifras del guion, como preveía el documento.
+- **Datos de ejemplo:** stock de seguridad en Tostacos Picante 200 g (cobertura, 3 periodos, 21 días, 3 días) y Tostacos Picante 12 x 25 g (fijo, 300). No se puso en Chocoramo ni en Bloques porque movería las cifras del guion, como preveía el documento.
 - **Causas nuevas:** «Falta de material de empaque», «Avería de máquina», «Poca gente disponible».
 - **Fecha del demo:** `START` y `corte` pasan al lunes 14 de diciembre de 2026; el festivo del guion es el martes 15. Se regeneraron los archivos de `ejemplos/`.
 - **Lenguaje:** «Plantilla según Ramo (secuencia)» en Configuración. «Descargar plantilla» (el archivo de Excel para cargar) se dejó igual: es otro concepto.
 - **Flujo:** el selector ya estaba solo en Datos de entrada; se agregó la línea «La necesidad llega por flujo; el plan trabaja con el total».
+
+## Nombres de producto reales de Ramo (15 de diciembre)
+
+Solo cambian textos (nombres, formatos, familias, líneas, plantas y cuadrillas); los ids, ritmos, turnos, necesidades e inventarios no se tocaron. Las familias son ahora Chocoramo, Ponqués y Pasabocas. La carga de archivos acepta el id o el nombre nuevo. Se agregó en Datos de entrada la línea «Los nombres de producto son de Ramo; las cantidades, ritmos y turnos son de ejemplo». No hay materiales ni listas de insumos: el demo no calcula materiales.
+- **Archivo de referencia:** `node scripts/generar-referencia.mjs` escribe `ejemplos/ramo_datos_modelados_referencia.xlsx` (productos, líneas, necesidad por semana, inventario, stock objetivo y parámetros) para consulta; el que se carga en la app sigue siendo `ramo_datos_modelados.xlsx`.

@@ -5,7 +5,7 @@ export const PREGUNTAS = [
   ['D3', '¿Qué significan «Única» y «Compartida»? ¿Una cuadrilla que se turna entre líneas o varios productos en una línea?', 'Afecta las alertas de cuadrilla y las alternativas de mover tiempo.'],
   ['D4', '¿Quién confirma por planta: por producto o por familia? ¿El jefe de planta o Producción en su nombre?', 'Afecta el permiso de confirmar y la pantalla de plantas.'],
   ['D5', '¿Qué estado cuenta como «plan cerrado» para confirmar? Hoy: Ajustado u Oficial.', 'Cambia desde qué estado se abre la confirmación de plantas.'],
-  ['D6', '¿Cuáles son los ritmos reales de Bloque, Torta, Ramito y de los maíces por sabor, y los turnos y horas por línea?', 'Hoy son de ejemplo, salvo los de Chocoramo. Cambian todas las horas y los porcentajes.'],
+  ['D6', '¿Cuáles son los ritmos reales de los ponqués, el Gansito y los pasabocas por presentación, y los turnos y horas por línea?', 'Hoy son de ejemplo, salvo los de Chocoramo. Cambian todas las horas y los porcentajes.'],
   ['D7', '¿Cuál es el máximo de turnos y de horas extra por línea y día?', 'Hoy: 6 turnos, 24 h por día y 4 h de extensión.'],
   ['D8', '¿Cuáles son los pesos de costo reales (horas extra, sin cubrir, inventario adelantado, cambios de secuencia)?', 'Hoy son 3, 12, 1 y 0,5, declarados como supuestos. Cambian el orden de las alternativas.'],
   ['D9', '¿Cuál es el formato real de la Salida a SAP (columnas, códigos de producto y de planta, numeración de órdenes)?', 'El formato actual es provisional.'],

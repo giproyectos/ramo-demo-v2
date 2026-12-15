@@ -25,9 +25,9 @@ export function hojasBase(c) {
 export function hojasCambios(c) {
   const h = hojasBase(c);
   const w2 = (d) => d >= addDays(c.startDate, 7) && d < addDays(c.startDate, 14);
-  h.necesidad.forEach((r) => { if (r.producto === 'Chocoramo x5' && w2(r.fecha)) r.cantidad = Math.round(r.cantidad * 1.15); });
-  h.inventario_y_ordenes.forEach((r) => { if (r.producto === 'Ramito' && r.tipo === 'inventario') r.cantidad = Math.round(r.cantidad * 0.8); });
-  h.inventario_y_ordenes.push({ producto: 'Torta', tipo: 'orden', fecha: addDays(c.startDate, 3), cantidad: 1500 });
+  h.necesidad.forEach((r) => { if (r.producto === 'Chocoramo paquete x 5' && w2(r.fecha)) r.cantidad = Math.round(r.cantidad * 1.15); });
+  h.inventario_y_ordenes.forEach((r) => { if (r.producto === 'Gansito x 37 g' && r.tipo === 'inventario') r.cantidad = Math.round(r.cantidad * 0.8); });
+  h.inventario_y_ordenes.push({ producto: 'Ponqué Gala Natural x 60 g', tipo: 'orden', fecha: addDays(c.startDate, 3), cantidad: 1500 });
   h.calendario.push(
     { fecha: addDays(c.startDate, 18), linea: '*', tipo: 'festivo', horas: null, nota: 'Navidad' },
     { fecha: addDays(c.startDate, 16), linea: 'choco', tipo: 'mantenimiento', horas: 4, nota: 'Mantenimiento preventivo' });

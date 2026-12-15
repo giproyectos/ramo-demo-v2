@@ -43,7 +43,7 @@ test('Editar inventario y órdenes en curso', () => {
 test('Los cambios de datos no se repiten con la vigencia y se describen', () => {
   const ops = [{ t: 'need', prod: 'bloque', date: D(0), flujo: 'cedi', val: 1, antes: 2 }, { t: 'inventory', prod: 'torta', val: 1, antes: 2 }, { t: 'orderAdd', prod: 'torta', date: D(0), qty: 1 }];
   assert.equal(repeatOps(ops, 4).length, 3);
-  assert.match(describeOp(ops[0], buildExample()), /Necesidad de Bloque \(CEDI\).*de 2 a 1/);
+  assert.match(describeOp(ops[0], buildExample()), /Necesidad de Ponqué Ramo Tradicional x 230 g \(CEDI\).*de 2 a 1/);
 });
 
 test('Abrir la semana siguiente: inventario proyectado, horizonte desplazado, pasado descartado', () => {

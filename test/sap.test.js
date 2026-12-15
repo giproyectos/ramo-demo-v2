@@ -12,13 +12,13 @@ const D = (n) => addDays(START, n);
 
 test('Primera versión: solo CREAR, un archivo por planta, con las cantidades del plan final', async () => {
   const o = v1(), s = await generarSalida(o, null, addDays);
-  assert.deepEqual(s.archivos.map((a) => a.planta), ['Planta Bloques', 'Planta Chocoramo', 'Planta Maíz']);
+  assert.deepEqual(s.archivos.map((a) => a.planta), ['Planta Chocoramo', 'Planta Pasabocas', 'Planta Ponqués']);
   assert.equal(s.resumen.borrar, 0);
-  const bl = s.archivos.find((a) => a.planta === 'Planta Bloques');
+  const bl = s.archivos.find((a) => a.planta === 'Planta Ponqués');
   const lineas = bl.contenido.trim().split('\r\n');
   assert.equal(lineas[0], 'accion;planta;linea;codigo_producto;producto;fecha;cantidad;unidad;orden_provisional;version;reemplaza_version');
-  assert.ok(lineas.every((l, i) => i === 0 || l.startsWith('CREAR;Planta Bloques;bloques;')));
-  assert.ok(lineas.includes(`CREAR;Planta Bloques;bloques;bloque;Bloque;${D(0)};${o.plan.bloque[D(0)].e};unidades;P-${o.id}-bloque-${D(0).replace(/-/g, '')};v1;`));
+  assert.ok(lineas.every((l, i) => i === 0 || l.startsWith('CREAR;Planta Ponqués;bloques;')));
+  assert.ok(lineas.includes(`CREAR;Planta Ponqués;bloques;bloque;Ponqué Ramo Tradicional x 230 g;${D(0)};${o.plan.bloque[D(0)].e};unidades;P-${o.id}-bloque-${D(0).replace(/-/g, '')};v1;`));
   assert.equal(bl.filas, lineas.length - 1);
 });
 
@@ -28,7 +28,7 @@ test('Segunda versión: BORRAR de lo que cambió con su orden anterior y CREAR d
   const o2 = { ...oficial(cfg2, [o1]), n: 2, id: `${START}-v2` };
   const filas = filasSap(o2, o1, addDays);
   assert.ok(filas.length > 0);
-  assert.ok(filas.every((f) => f.planta === 'Planta Bloques'), 'solo cambió la planta de Bloques');
+  assert.ok(filas.every((f) => f.planta === 'Planta Ponqués'), 'solo cambió la planta de Bloques');
   const borra = filas.find((f) => f.accion === 'BORRAR' && f.cod === 'bloque' && f.fecha === D(1));
   assert.ok(borra, 'la corrida del martes se borra (era festivo)');
   assert.equal(borra.orden, ordenId(o1, 'bloque', D(1)), 'se borra con el número de orden de la v1');
@@ -60,8 +60,8 @@ test('Cambiar un solo valor cambia la huella del archivo de esa planta y no la d
   const o1b = oficial(cfg2);
   const a = await generarSalida(o1, null, addDays), b = await generarSalida(o1b, null, addDays);
   const h = (s, p) => s.archivos.find((x) => x.planta === p).sha256;
-  assert.notEqual(h(a, 'Planta Bloques'), h(b, 'Planta Bloques'));
-  assert.equal(h(a, 'Planta Maíz'), h(b, 'Planta Maíz'));
+  assert.notEqual(h(a, 'Planta Ponqués'), h(b, 'Planta Ponqués'));
+  assert.equal(h(a, 'Planta Pasabocas'), h(b, 'Planta Pasabocas'));
 });
 
 test('CSV: separador y comillas se escapan y no se permite la inyección de fórmulas', () => {

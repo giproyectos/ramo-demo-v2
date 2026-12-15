@@ -536,6 +536,7 @@ function datosView() {
   return `<div class="bar"><button data-week="${Math.max(0, w - 1)}">‹</button><b>Semana ${w + 1} · del ${dshort(wStart())}</b><button data-week="${Math.min(cfg.nWeeks - 1, w + 1)}">›</button>
       <span class="muted small">Los cambios quedan en el borrador y se aplican con causa, como cualquier otro.</span><span class="sp"></span>
       <label>Fecha de corte <input type="date" data-corte${ed('corte')} value="${cfg.corte}"></label><button data-act="load">Cargar archivo</button></div>
+    <p class="aviso-ejemplo small"><b>Datos de ejemplo.</b> Los nombres de producto son de Ramo; las cantidades, ritmos y turnos son de ejemplo, no datos de Ramo.</p>
     <div class="sec"><h2 style="margin-top:4px">Necesidad por día</h2>
     <div class="bar" style="padding:0 0 6px"><label>Flujo <select data-flujo>${Object.entries(FLUJO_NOMBRE).map(([k, n]) => `<option value="${k}" ${k === fl ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       <span class="muted small">La necesidad llega por flujo; el plan trabaja con el total. Se edita un flujo a la vez; el total semanal suma los cuatro. Hard Discount y exportación son bajo pedido.</span></div>
@@ -883,7 +884,7 @@ function act(a) {
       return pushOp({ t: 'orderAdd', prod, date, qty });
     }
     case 'seq-change': return modalSeqChange();
-    case 'seq-save': return modalForm('Guardar como secuencia', `<label>Nombre</label><input id="f-name" placeholder="Ej. Maíz invertido">`, () => {
+    case 'seq-save': return modalForm('Guardar como secuencia', `<label>Nombre</label><input id="f-name" placeholder="Ej. Pasabocas invertido">`, () => {
       const name = v('#f-name').trim(); if (!name) return 'Escribe un nombre.';
       const wk = Array.from({ length: 7 }, (_, i) => addDays(wStart(), i)), pat = {};
       for (const p of cfg.products) { const s = scheduleSet(cfg, p.id); pat[p.id] = wk.map((d, i) => (s.has(d) ? i : -1)).filter((i) => i >= 0); }

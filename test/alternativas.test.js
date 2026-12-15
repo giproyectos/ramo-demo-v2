@@ -5,7 +5,7 @@ import { buildExample, START } from '../src/data.js';
 
 const D = (n) => addDays(START, n);
 const festivoMartes = () => applyOps(buildExample(), [{ t: 'cal', entry: { date: D(1), line: '*', tipo: 'festivo' } }]);
-const BLOQUES = 'Bloques y tortas';
+const BLOQUES = 'Ponqués';
 
 test('Sin rojo no hay alternativas', () => {
   const r = alternativas(buildExample(), 0);
@@ -100,7 +100,7 @@ test('Corrida adicional: agrega un día de producción sin quitar los existentes
   const cfg = applyOps(buildExample(), [{ t: 'addRun', prod: 'bloque', date: D(3) }]);
   const s = scheduleSet(cfg, 'bloque');
   assert.ok(s.has(D(0)) && s.has(D(1)) && s.has(D(3)));
-  assert.match(describeOp({ t: 'addRun', prod: 'bloque', date: D(3) }, cfg), /Bloque: corrida adicional el jueves/);
+  assert.match(describeOp({ t: 'addRun', prod: 'bloque', date: D(3) }, cfg), /Ponqué Ramo Tradicional x 230 g: corrida adicional el jueves/);
 });
 
 test('Costo comparable: +1 turno de 8 h = 8 × 3 = 24 con los pesos por defecto, y cambia con los pesos editados', () => {

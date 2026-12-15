@@ -363,3 +363,6 @@ button.bloqueado{opacity:.45;cursor:not-allowed}
 
 table.preg th{text-align:left}
 table.preg textarea{font:inherit}
+
+.aviso-ejemplo{margin:18px 28px 0 calc(var(--rail) + 28px)!important;padding:8px 14px;border-left:6px solid var(--ambar);background:rgba(252,253,249,.86)}
+@media (max-width:900px){.aviso-ejemplo{margin-left:12px!important;margin-right:12px}}

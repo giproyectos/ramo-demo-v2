@@ -22,7 +22,7 @@ test('Sin cambios, cualquiera pasa (un lector no cambia nada)', () => {
 
 test('Dirección y Planta no pueden tocar el plan', () => {
   const a = base(), b = clone(a); b.estado = 2;
-  for (const r of ['direccion', 'planta', 'distribucion']) assert.equal(validarCambio(U(r, 'Planta Bloques'), a, b).ok, false, r);
+  for (const r of ['direccion', 'planta', 'distribucion']) assert.equal(validarCambio(U(r, 'Planta Ponqués'), a, b).ok, false, r);
   assert.equal(validarCambio(U('produccion'), a, b).ok, true);
 });
 
@@ -69,10 +69,10 @@ test('Las versiones oficiales son inmutables: solo se agregan', () => {
 test('Planta solo confirma sus productos y no borra confirmaciones', () => {
   const a = base(), b = clone(a);
   b.confirmaciones['2026-12-14|bloque'] = { plan: 1, cant: 1, motivo: '', por: 'x', when: 't' };
-  assert.equal(validarCambio(U('planta', 'Planta Bloques'), a, b).ok, true);
-  assert.match(validarCambio(U('planta', 'Planta Maíz'), a, b).motivo, /Solo puedes confirmar los productos de Planta Maíz/);
+  assert.equal(validarCambio(U('planta', 'Planta Ponqués'), a, b).ok, true);
+  assert.match(validarCambio(U('planta', 'Planta Pasabocas'), a, b).motivo, /Solo puedes confirmar los productos de Planta Pasabocas/);
   const c = clone(b), d = clone(b); delete d.confirmaciones['2026-12-14|bloque'];
-  assert.match(validarCambio(U('planta', 'Planta Bloques'), b, d).motivo, /no se borran/);
+  assert.match(validarCambio(U('planta', 'Planta Ponqués'), b, d).motivo, /no se borran/);
   assert.equal(validarCambio(U('direccion'), a, b).ok, false);
   assert.equal(validarCambio(U('produccion'), a, b).ok, true); // Producción confirma en nombre de la planta
 });

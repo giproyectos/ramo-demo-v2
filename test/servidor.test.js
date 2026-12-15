@@ -25,7 +25,7 @@ before(async () => {
   base = `http://127.0.0.1:${srv.server.address().port}`;
   const a = await llamar('POST', '/api/login', { usuario: 'admin', clave: 'clave-admin-123' });
   tokens.admin = a.json.token;
-  for (const [usuario, rol, planta] of [['miguel', 'produccion', ''], ['daniel', 'distribucion', ''], ['jefe.bloques', 'planta', 'Planta Bloques'], ['jefe.maiz', 'planta', 'Planta Maíz'], ['alejandro', 'direccion', '']]) {
+  for (const [usuario, rol, planta] of [['miguel', 'produccion', ''], ['daniel', 'distribucion', ''], ['jefe.bloques', 'planta', 'Planta Ponqués'], ['jefe.maiz', 'planta', 'Planta Pasabocas'], ['alejandro', 'direccion', '']]) {
     const c = await llamar('POST', '/api/usuarios', { usuario, nombre: usuario.toUpperCase(), rol, planta, clave: 'clave-' + usuario + '-1' }, tokens.admin);
     assert.equal(c.status, 201, usuario);
     tokens[usuario] = (await llamar('POST', '/api/login', { usuario, clave: 'clave-' + usuario + '-1' })).json.token;
@@ -93,7 +93,7 @@ test('B3: una planta solo recibe la necesidad, inventario y órdenes de sus prod
   assert.ok(Object.keys(mia.cfg.inventory).every((k) => ['bloque', 'ramito', 'torta'].includes(k)) && Object.keys(mia.cfg.inventory).length > 0);
   assert.equal(mia.cfg.need['choco-u'], undefined);
   assert.deepEqual(mia.versions, []); assert.deepEqual(mia.scenarios, []);
-  assert.equal(JSON.stringify(mia).includes('Maíz picante') && JSON.stringify(mia.cfg.need).includes('picante'), false);
+  assert.equal(JSON.stringify(mia).includes('Tostacos Picante 200 g') && JSON.stringify(mia.cfg.need).includes('picante'), false);
 });
 
 test('B3: lo que una planta guarda no borra del servidor la necesidad de las demás', async () => {
@@ -149,7 +149,7 @@ test('Planta confirma lo suyo (con su nombre) y no lo de otra planta', async () 
   assert.equal(r.status, 200); assert.equal(r.json.estado.confirmaciones['2026-12-14|bloque'].por, 'JEFE.BLOQUES');
   const e2 = clone(r.json.estado); e2.confirmaciones['2026-12-14|picante'] = { plan: 1, cant: 1, motivo: '', por: 'x', when: 't' };
   const r2 = await llamar('PUT', '/api/estado', { rev: r.json.rev, estado: e2 }, tokens['jefe.bloques']);
-  assert.equal(r2.status, 403); assert.match(r2.json.error, /Planta Bloques/);
+  assert.equal(r2.status, 403); assert.match(r2.json.error, /Planta Ponqués/);
 });
 
 test('Una versión oficial no se puede modificar ni borrar, ni siquiera siendo Administración', async () => {

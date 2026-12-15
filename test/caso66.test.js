@@ -29,7 +29,7 @@ test('6.6 caso 3: martes festivo con el lunes en 2 turnos, 94 % y todo cubierto'
   assert.equal(weekSummary(res, 0).unmet, 0);
 });
 
-test('Festivo el lunes (todas las líneas): rojo solo en Chocoramo unidad, Chocoramo x5, Bloque y Maíz picante', () => {
+test('Festivo el lunes (todas las líneas): rojo solo en Chocoramo fracción x 65 g, Chocoramo paquete x 5, Bloque y Tostacos Picante 200 g', () => {
   const cfg = applyOps(buildExample(), [festivo(0, '*')]), res = compute(cfg);
   const rojos = cfg.products.filter((p) => res.rows[p.id].slice(0, 7).some((r) => r.saldo < 0)).map((p) => p.id).sort();
   assert.deepEqual(rojos, ['bloque', 'choco-u', 'choco-x5', 'picante']);
