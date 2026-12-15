@@ -188,3 +188,10 @@ Solo cambian textos (nombres, formatos, familias, líneas, plantas y cuadrillas)
 - Cada pieza lleva la etiqueta «Cálculo real · historia de ejemplo». No hay métricas de precisión.
 - La validación de «días de cobertura» ahora admite una decimal (antes solo enteros) porque la sugerencia se da con una decimal.
 - Fuera de esta entrega, como se pidió: pesos de costo aprendidos, anomalías con temporada, asistente de lenguaje, pronóstico de demanda y probabilidades por celda.
+
+## Pieza 0: periodos del stock tomados de la necesidad (15 de diciembre)
+
+- En el panel de stock objetivo, con el método «Días de cobertura», hay un selector «Periodos: Manual | Tomar de la necesidad». Por defecto es «Manual» y el stock de ejemplo sigue manual (picante 2.443, queso fijo 300).
+- Con «Tomar de la necesidad»: N.º de periodos (3 por defecto), días totales = N × 7 (editables) y los periodos son la necesidad total (cuatro flujos) de la semana del cálculo y las N − 1 siguientes; cada semana recalcula con su propia ventana. Al final del horizonte se usan las semanas que hay y semanas × 7 días; sin necesidad, el objetivo es 0.
+- Modelo de datos: el valor del stock puede llevar `origen` («manual» | «necesidad») y `nPeriodos`; sin esos campos es manual. Los periodos escritos a mano se conservan al cambiar a «necesidad» y volver.
+- Con la pieza A de la Fase 2, «Usar sugerencia» respeta el origen: con «necesidad» solo cambia los días de cobertura.
