@@ -1,4 +1,4 @@
-import { compute, applyOps, repeatOps, describeOp, weekSummary, alerts, stockValue, diasTotalesDe, addDays, wd, scheduleSet, rollWeek, reencuadrar, alternativas, familiasConRojo, sinCubrirPorProducto, ALT_TIPOS, DIAS, DIAS_LARGO, FLUJO_NOMBRE, fmt, costosDe, COSTOS } from './engine.js';
+import { compute, applyOps, repeatOps, describeOp, weekSummary, alerts, stockValue, stockResuelto, periodosDeNecesidad, diasTotalesDe, addDays, wd, scheduleSet, rollWeek, reencuadrar, alternativas, familiasConRojo, sinCubrirPorProducto, ALT_TIPOS, DIAS, DIAS_LARGO, FLUJO_NOMBRE, fmt, costosDe, COSTOS } from './engine.js';
 import { buildExample, weekPattern } from './data.js';
 import { parseUpload, parseDate } from './upload.js';
 import { datosReunion, htmlReunion } from './reporte.js';
@@ -75,6 +75,7 @@ function sinPermiso(cap) {
   toast(`Tu rol (${ROLES[USO.usuario.rol]}) no permite esta acción.`);
   return true;
 }
+const stockActual = (sp) => (cfg.stock?.[sp.prod]?.weeks?.[wStart(sp.week)]) || cfg.stock?.[sp.prod]?.default || { metodo: 'fijo', cantidad: 0 };
 const descr = (o) => describeOp(o, cfg) + (o.nota ? ` · ${o.nota}` : '');
 const draftCfg = () => applyOps(S.cfg, S.prev ? [...S.ops, ...S.prev.ops] : S.ops);
 // Fase 2 (capa opcional, apagada por defecto): su estado vive solo en memoria; no entra en los datos del plan, el historial ni las versiones.
@@ -258,6 +259,7 @@ function planView() {
 function planDetail({ prod: pid, week: w }) {
   const p = prod(pid), a = weekAgg(pid, w);
   const sv = (cfg.stock?.[pid]?.weeks?.[wStart(w)]) || cfg.stock?.[pid]?.default || { metodo: 'fijo', cantidad: 0 };
+  const svr = stockResuelto(cfg, pid, wStart(w)), deNecesidad = sv.metodo === 'cobertura' && sv.origen === 'necesidad';
   const horasPed = a.runs.reduce((x, r) => x + (r.horas || 0), 0);
   const resumen = `<div class="kv" style="margin-bottom:8px"><span class="k">A producir</span><b>${N(a.planned)}</b><span class="k">Cabe</span><b>${N(a.eff)}</b>
     <span class="k tot">Sin cubrir</span><b class="tot">${a.unmet ? `<span class="chip rojo">✗ ${N(a.unmet)}</span>` : '<span class="chip verde">✓ 0</span>'}</b>
@@ -280,14 +282,17 @@ function planDetail({ prod: pid, week: w }) {
     <input type="number" data-adj-delta placeholder="± cantidad"></div>
     <input data-adj-motivo placeholder="Motivo (obligatorio)" style="width:100%;margin-top:6px"><button data-act="adj-plan" style="margin-top:6px" ${a.runs.length ? '' : 'disabled'}>Registrar ajuste</button>
     <h3 style="margin-top:10px">Stock objetivo (esta semana)</h3>
-    <div class="small muted">Objetivo fijo: <b>${N(stockValue({ ...sv, metodo: 'fijo' }))}</b> · Objetivo por cobertura: <b>${N(stockValue({ ...sv, metodo: 'cobertura' }))}</b></div>
+    <div class="small muted">Objetivo fijo: <b>${N(stockValue({ ...sv, metodo: 'fijo' }))}</b> · Objetivo por cobertura: <b>${N(stockValue({ ...svr, metodo: 'cobertura' }))}</b></div>
     ${F2.on ? tarjetaCobertura(p, sv, w) : ''}
     <select data-so-metodo><option value="fijo" ${sv.metodo === 'fijo' ? 'selected' : ''}>Cantidad fija</option><option value="cobertura" ${sv.metodo === 'cobertura' ? 'selected' : ''}>Días de cobertura</option></select>
     ${sv.metodo === 'fijo' ? `<input type="number" data-so-cant value="${sv.cantidad || 0}" style="width:100%;margin-top:4px">` :
-      `<div class="small muted" style="margin-top:4px">Consumo diario = suma de los periodos ÷ estos días</div>
-      <input data-so-per value="${(sv.periodos || []).join(', ')}" placeholder="Periodos (ej. 63000, 63000)" style="width:100%;margin-top:4px">
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:4px"><input type="number" data-so-dp value="${diasTotalesDe(sv)}" title="Días totales de los periodos (21 o 15 según Ramo)" aria-label="Días totales de los periodos"><input type="number" data-so-dc value="${sv.diasCobertura || 0}" title="Días de cobertura"></div>
-      <div class="small muted">Días totales de los periodos (21 o 15 según Ramo) · días de cobertura</div>`}
+      `<label class="small" style="display:block;margin-top:4px">Periodos <select data-so-origen><option value="manual" ${deNecesidad ? '' : 'selected'}>Manual</option><option value="necesidad" ${deNecesidad ? 'selected' : ''}>Tomar de la necesidad</option></select></label>
+      <div class="small muted" style="margin-top:4px">Consumo diario = suma de los periodos ÷ días totales</div>
+      ${deNecesidad ? `<label class="small">N.º de periodos <input type="number" min="1" max="13" step="1" data-so-n value="${Math.round(sv.nPeriodos) || 3}" style="width:60px"></label>
+      <div class="small" data-so-usados>Periodos usados: ${svr.periodos.length ? svr.periodos.map((x) => N(x)).join(', ') : 'ninguno (no queda necesidad en el horizonte)'}</div>`
+      : `<input data-so-per value="${(sv.periodos || []).join(', ')}" placeholder="Periodos (ej. 63000, 63000)" style="width:100%;margin-top:4px">`}
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:4px"><input type="number" data-so-dp value="${deNecesidad ? svr.diasTotales : diasTotalesDe(sv)}" title="Días totales de los periodos (21 o 15 según Ramo)" aria-label="Días totales de los periodos"><input type="number" data-so-dc value="${sv.diasCobertura || 0}" title="Días de cobertura"></div>
+      <div class="small muted">Días totales de los periodos (21 o 15 según Ramo) · días de cobertura${deNecesidad && svr.periodos.length < (Math.round(sv.nPeriodos) || 3) ? ' · al final del horizonte quedan menos periodos: se usan las semanas que hay × 7 días' : ''}</div>`}
     <button data-act="so-apply" style="margin-top:6px">Aplicar stock objetivo</button></div>`;
 }
 // Pieza A (Fase 2): cobertura de stock sugerida a partir de la historia de ejemplo.
@@ -743,6 +748,14 @@ function bind() {
     if (t.matches('[data-alt-fam]')) { S.altFam = t.value; return render(); }
     if (t.matches('[data-flujo]')) { S.flujo = t.value; return render(); }
     if (t.matches('[data-need],[data-inv],[data-ord],[data-corte]')) return editarDato(t);
+    if (t.matches('[data-so-origen]')) {
+      const sp = S.selPlan, sv = stockActual(sp), n = Math.round(sv.nPeriodos) || 3;
+      const val = t.value === 'necesidad'
+        ? { ...sv, metodo: 'cobertura', origen: 'necesidad', nPeriodos: n, diasManual: diasTotalesDe(sv), diasTotales: n * 7 }
+        : { ...sv, metodo: 'cobertura', origen: 'manual', diasTotales: sv.diasManual ?? diasTotalesDe({ ...sv, diasTotales: 0 }) };
+      return pushOp({ t: 'stock', prod: sp.prod, week: wStart(sp.week), val });
+    }
+    if (t.matches('[data-so-n]')) { const dp = $('[data-so-dp]'); if (dp) dp.value = (Math.round(+t.value) || 3) * 7; return; }
     if (t.matches('[data-so-metodo]')) { const sp = S.selPlan; const cur = { metodo: t.value, cantidad: 0, periodos: [], diasTotales: 21, diasCobertura: 0 }; return pushOp({ t: 'stock', prod: sp.prod, week: wStart(sp.week), val: cur }); }
     if (t.matches('[data-cfg]') || t.matches('[data-netted]')) { if (blocked()) return render(); }
     if (t.matches('[data-cfg]')) {
@@ -921,7 +934,9 @@ function act(a) {
     case 'so-apply': {
       const sp = S.selPlan, m = v('[data-so-metodo]');
       const val = m === 'fijo' ? { metodo: 'fijo', cantidad: +v('[data-so-cant]') || 0 }
-        : { metodo: 'cobertura', periodos: v('[data-so-per]').split(/[,;\s]+/).filter(Boolean).map(Number).filter((x) => !isNaN(x)), diasTotales: +v('[data-so-dp]') || 0, diasCobertura: +v('[data-so-dc]') || 0 };
+        : $('[data-so-origen]')?.value === 'necesidad'
+          ? { ...(stockActual(sp)), metodo: 'cobertura', origen: 'necesidad', nPeriodos: Math.round(+v('[data-so-n]')) || 3, diasTotales: +v('[data-so-dp]') || 0, diasCobertura: +v('[data-so-dc]') || 0 }
+          : { ...(stockActual(sp)), metodo: 'cobertura', origen: 'manual', periodos: v('[data-so-per]') != null ? v('[data-so-per]').split(/[,;\s]+/).filter(Boolean).map(Number).filter((x) => !isNaN(x)) : (stockActual(sp).periodos || []), diasTotales: +v('[data-so-dp]') || 0, diasCobertura: +v('[data-so-dc]') || 0 };
       return pushOp({ t: 'stock', prod: sp.prod, week: wStart(sp.week), val });
     }
     case 'costos-reset': { if (blocked()) return; S.cfg.costos = { ...COSTOS }; S.alt = null; S.history.unshift({ when: now(), who: autor(), what: 'Pesos de costo restablecidos a los valores por defecto', causa: 'Configuración' }); return render(); }
@@ -962,6 +977,7 @@ function act(a) {
       const p = prod(sp.prod), serie = HIST().demanda[p.id], m = serie && sugerirCobertura(serie, { servicio: Math.min(99.9, Math.max(50, +F2.servicio || 90)) / 100 });
       if (!m || !(m.dias > 0)) return toast('Sin historia para este producto.');
       const sv = (cfg.stock?.[p.id]?.weeks?.[wStart(sp.week)]) || cfg.stock?.[p.id]?.default || { metodo: 'fijo', cantidad: 0 };
+      if (sv.metodo === 'cobertura' && sv.origen === 'necesidad') return pushOp({ t: 'stock', prod: p.id, week: wStart(sp.week), val: { ...sv, diasCobertura: m.dias }, nota: 'Sugerido por el modelo (historia de ejemplo)' });
       const conPeriodos = sv.metodo === 'cobertura' && (sv.periodos || []).length;
       const periodos = conPeriodos ? [...sv.periodos] : [0, 1, 2].map((k) => res.rows[p.id].slice((sp.week + k) * 7, (sp.week + k) * 7 + 7).reduce((t, r) => t + (r?.need || 0), 0));
       return pushOp({ t: 'stock', prod: p.id, week: wStart(sp.week), val: { metodo: 'cobertura', periodos, diasTotales: conPeriodos ? diasTotalesDe(sv) : 21, diasCobertura: m.dias }, nota: 'Sugerido por el modelo (historia de ejemplo)' });

@@ -120,6 +120,8 @@ function validarStock(v) {
   if (!v) return { ok: true };
   if (v.cantidad != null) { const r = validarValor('necesidad', v.cantidad); if (!r.ok) return r; }
   for (const k of ['diasPeriodo', 'diasTotales', 'diasCobertura']) if (v[k] != null) { const r = validarValor('cobertura', v[k]); if (!r.ok) return r; }
+  if (v.nPeriodos != null && (!Number.isInteger(v.nPeriodos) || v.nPeriodos < 1 || v.nPeriodos > 13)) return { ok: false, motivo: 'El número de periodos va de 1 a 13 (entero).' };
+  if (v.origen != null && !['manual', 'necesidad'].includes(v.origen)) return { ok: false, motivo: 'Origen de los periodos no válido.' };
   return { ok: true };
 }
 

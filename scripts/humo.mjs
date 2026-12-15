@@ -55,9 +55,15 @@ async function recorrido(f2) {
     ok(/oficial/i.test(await pg.locator('.estado').innerText()), `${et}: pasa a Oficial`);
     await pg.click('.oficial-aviso [data-act="nueva-version"]');
     ok(/inicial/i.test(await pg.locator('.estado .on').innerText()), `${et}: nueva versión (vuelve a Inicial)`);
+    // Pieza 0: periodos del stock tomados de la necesidad
+    await pg.click('[data-tab="plan"]'); await pg.click('[data-pc="picante|0"]');
+    ok(/Periodos\s+Manual/.test((await pg.locator('.side [data-so-origen]').evaluate((e) => e.parentElement.innerText)).replace(/\n/g, ' ')) || (await pg.locator('[data-so-origen]').inputValue()) === 'manual', `${et}: el stock arranca en «Manual»`);
+    await pg.selectOption('[data-so-origen]', 'necesidad');
+    const usados = await pg.locator('[data-so-usados]').innerText();
+    ok(/Periodos usados: 5\.600, 5\.600, 5\.712/.test(usados), `${et}: «${usados}»`);
+    ok(/Objetivo por cobertura: 2\.416/.test((await pg.locator('.side').innerText()).replace(/\s+/g, ' ')), `${et}: objetivo 2.416 tomando los periodos de la necesidad`);
     if (f2) { // pieza A sobre el plan: elegir una celda de Tostacos Picante 200 g
-      await pg.click('[data-pc="picante|0"]');
-      const t = await pg.locator('.side').innerText();
+      const t = await pg.locator('.side').innerText(); if (process.env.DEBUG_HUMO) console.log(t.slice(0, 1200));
       ok(/Sugerido por el modelo: 0,8 días de cobertura/.test(t) && /Cálculo real · historia de ejemplo/i.test(t), `${et}: tarjeta de cobertura sugerida`);
       await pg.click('[data-act="f2-usar"]'); if (process.env.DEBUG_HUMO) console.log((await pg.locator('.side').innerText()).slice(0, 1500), '| TOAST', await pg.locator('#toast').innerText());
       ok(/Sugerido por el modelo \(historia de ejemplo\)/.test(await pg.locator('.draft, .side').allInnerTexts().then((x) => x.join(' '))), `${et}: «Usar sugerencia» entra al borrador con su nota`);

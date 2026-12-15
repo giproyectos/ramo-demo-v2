@@ -28,10 +28,29 @@ export function scheduleSet(cfg, pid) {
   return set;
 }
 
-export function stockObjetivo(cfg, pid, mondayISO) {
+// Necesidad total (suma de los cuatro flujos) de las `n` semanas que empiezan en `mondayISO`; solo las que caen dentro del horizonte.
+export function periodosDeNecesidad(cfg, pid, mondayISO, n) {
+  const out = [], fin = addDays(cfg.startDate, cfg.nWeeks * 7);
+  for (let k = 0; k < n; k++) {
+    const ini = addDays(mondayISO, k * 7);
+    if (ini < cfg.startDate || ini >= fin) continue;
+    let t = 0;
+    for (let i = 0; i < 7; i++) { const f = cfg.need?.[pid]?.[addDays(ini, i)]; if (f) t += sumObj(f); }
+    out.push(t);
+  }
+  return out;
+}
+// El valor de stock de esa semana, con los periodos ya resueltos: los escritos a mano (origen «manual», lo de siempre)
+// o los tomados de la necesidad (origen «necesidad»): la semana del cálculo y las N − 1 siguientes, cada semana con su propia ventana.
+export function stockResuelto(cfg, pid, mondayISO) {
   const s = cfg.stock?.[pid];
   const v = s?.weeks?.[mondayISO] || s?.default || { metodo: 'fijo', cantidad: 0 };
-  return stockValue(v);
+  if (v.metodo !== 'cobertura' || v.origen !== 'necesidad') return v;
+  const n = Math.max(1, Math.round(v.nPeriodos) || 3), periodos = periodosDeNecesidad(cfg, pid, mondayISO, n);
+  return { ...v, periodos, diasTotales: periodos.length < n ? periodos.length * 7 : (v.diasTotales > 0 ? v.diasTotales : n * 7) };
+}
+export function stockObjetivo(cfg, pid, mondayISO) {
+  return stockValue(stockResuelto(cfg, pid, mondayISO));
 }
 // Stock objetivo por cobertura (Fabio): consumo diario = suma de los N periodos ÷ días totales de esos periodos; objetivo = consumo diario × días de cobertura.
 // Compatibilidad: los datos guardados con `diasPeriodo` (días de un periodo) equivalen a diasPeriodo × cantidad de periodos.
@@ -346,7 +365,7 @@ export function describeOp(op, cfg) {
     case 'turnos': return `${cfg.lines[op.line].nombre}: ${op.turnos} turno(s) el ${dn(op.date)}`;
     case 'cal': return `${op.entry.tipo[0].toUpperCase() + op.entry.tipo.slice(1)} el ${dn(op.entry.date)}${op.entry.horas ? ` (${op.entry.horas} h)` : ''}`;
     case 'adjust': return `Ajuste ${op.delta > 0 ? '+' : ''}${op.delta} a ${pn(op.prod)} (${dn(op.date)})`;
-    case 'stock': return `Stock objetivo de ${pn(op.prod)}, semana del ${dn(op.week)}${op.val.metodo === 'fijo' ? ': ' + f0(op.val.cantidad) : ' (días de cobertura)'}`;
+    case 'stock': return `Stock objetivo de ${pn(op.prod)}, semana del ${dn(op.week)}${op.val.metodo === 'fijo' ? ': ' + f0(op.val.cantidad) : ' (días de cobertura)' + (op.val.origen === 'necesidad' ? ' (periodos de la necesidad)' : '')}`;
     case 'need': return `Necesidad de ${pn(op.prod)} (${FLUJO_NOMBRE[op.flujo]}) ${dn(op.date)}: de ${f0(op.antes)} a ${f0(op.val)}`;
     case 'inventory': return `Inventario de ${pn(op.prod)}: de ${f0(op.antes)} a ${f0(op.val)}`;
     case 'orderAdd': return `Orden en curso de ${pn(op.prod)}: +${f0(op.qty)} el ${dn(op.date)}`;
@@ -559,7 +578,7 @@ function generar(cfg, res, week, familia) {
         const step = Math.min(Math.ceil((falta - cum) / (n - j)), slack);
         if (step <= 0) continue;
         cum += step;
-        const so0 = stockValue(cfg.stock?.[p.id]?.weeks?.[mon] || cfg.stock?.[p.id]?.default || { metodo: 'fijo', cantidad: 0 });
+        const so0 = stockObjetivo(cfg, p.id, mon);
         ops.push({ t: 'stock', prod: p.id, week: mon, val: { metodo: 'fijo', cantidad: so0 + cum } });
         det.push(`S${wi + 1}: stock objetivo +${Math.round(cum).toLocaleString('es-CO')}`);
       }
