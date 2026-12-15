@@ -360,3 +360,6 @@ button.bloqueado{opacity:.45;cursor:not-allowed}
   .turn button{min-width:20px}
 }
 @media (min-width:901px) and (max-width:1440px){.turn b{color:var(--celadon)}}
+
+table.preg th{text-align:left}
+table.preg textarea{font:inherit}

@@ -161,3 +161,5 @@ La carga de Excel usa un formato propio (cuatro hojas: necesidad, inventario_y_o
 - **Por confirmar con Ramo (06):** lista D1–D12 con pregunta, qué cambia y un campo de respuesta y de quién respondió; se guarda en el navegador (`ramo-preguntas`), se exporta a Excel o se copia como texto. Notas «Supuesto · D1» (titular), «Supuesto · D8» (pesos de costo) y «Provisional · D9» (Salida a SAP).
 - **1280×720:** la rejilla de capacidad muestra seis de los siete días sin desplazarse (el domingo queda a un desplazamiento), con la columna lateral más angosta.
 - Revisado: sin números inventados con el ritmo vacío, foco visible con Tab en todos los controles, Escape cierra las ventanas, sin textos cortados en alertas.
+
+- **Animación:** la entrada animada ocurre solo al abrir la app; al cambiar de pestaña el contenido aparece de inmediato. La página «Por confirmar con Ramo» usa el mismo título y encabezados alineados a la izquierda que las demás.

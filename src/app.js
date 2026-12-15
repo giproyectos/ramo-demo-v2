@@ -118,7 +118,7 @@ function render() {
   recalc();
   const guardado = [...document.querySelectorAll('#app .scroll')].map((e) => [e.scrollLeft, e.scrollTop]), ventana = [window.scrollX, window.scrollY];
   const sm = weekSummary(res, S.week);
-  const app = $('#app'), animar = animarEntrada !== S.tab; animarEntrada = S.tab;
+  const app = $('#app'), animar = animarEntrada === null; animarEntrada = S.tab; // la entrada animada solo ocurre al abrir la app, no al cambiar de pestaña
   app.classList.toggle('entrando', animar);
   if (animar) { clearTimeout(animarFin); animarFin = setTimeout(() => app.classList.remove('entrando'), 2600); }
   app.innerHTML = `
@@ -553,7 +553,7 @@ function datosView() {
 // ---------------- Configuración ----------------
 function pregView() {
   const resp = PREGUNTAS.filter(([c]) => PREG[c]?.texto).length;
-  return `<div class="card pagina-preg"><h2>Lo que necesitamos confirmar con Ramo</h2>
+  return `<div class="sec pagina-preg"><h2>Lo que necesitamos confirmar con Ramo</h2>
   <p class="muted small">Anota aquí cada respuesta durante la reunión, con el nombre de quien la dio. Se guarda en este navegador y no se borra al reiniciar la demo. Respondidas: <b>${resp} de ${PREGUNTAS.length}</b>.</p>
   <div class="bar" style="padding:0 0 8px"><button class="primary" data-act="preg-xlsx">Exportar a Excel</button><button data-act="preg-copiar">Copiar como texto</button></div>
   <div class="scroll"><table class="preg"><thead><tr><th>Pregunta</th><th>Qué cambia según la respuesta</th><th>Respuesta y quién respondió</th></tr></thead><tbody>${PREGUNTAS.map(([c, q, k]) => `<tr><td style="white-space:normal;text-align:left"><b>${c}</b> · ${esc(q)}</td><td style="white-space:normal;text-align:left">${esc(k)}</td><td style="white-space:normal;text-align:left"><textarea data-preg="${c}|texto" rows="2" aria-label="Respuesta a ${c}" placeholder="Respuesta">${esc(PREG[c]?.texto || '')}</textarea><input data-preg="${c}|quien" aria-label="Quién respondió ${c}" placeholder="Quién respondió" value="${esc(PREG[c]?.quien || '')}"></td></tr>`).join('')}</tbody></table></div></div>`;
