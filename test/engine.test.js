@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { stockValue as sv, diasTotalesDe } from '../src/engine.js';
 import { compute, applyOps, weekSummary, alerts, scheduleSet, stockObjetivo, repeatOps, addDays } from '../src/engine.js';
 import { buildExample, START } from '../src/data.js';
 
@@ -208,4 +209,18 @@ test('Regresión 11 dic: registrar dos veces el mismo festivo da el mismo result
   const una = compute(applyOps(buildExample(), [festivo])), dos = compute(applyOps(buildExample(), [festivo, festivo]));
   assert.deepEqual(weekSummary(dos, 0), weekSummary(una, 0));
   assert.deepEqual(dos.rows.bloque.slice(0, 7).map((r) => r.saldo), una.rows.bloque.slice(0, 7).map((r) => r.saldo));
+});
+
+test('Stock por cobertura (Fabio): suma de los periodos ÷ días totales × días de cobertura', () => {
+  const c = { metodo: 'cobertura', periodos: [1900, 2100, 2900], diasTotales: 21, diasCobertura: 1 };
+  assert.ok(Math.abs(6900 / 21 - 328.57) < 0.01);
+  assert.equal(sv(c), 329); // consumo ≈ 328,6 por día
+  assert.equal(sv({ metodo: 'cobertura', periodos: [800], diasTotales: 7, diasCobertura: 3 }), 343); // 800 ÷ 7 = 114,3 por día
+  assert.equal(sv({ metodo: 'cobertura', periodos: [], diasTotales: 21, diasCobertura: 3 }), 0);
+  assert.equal(sv({ metodo: 'cobertura', periodos: [100], diasCobertura: 3 }), 43); // sin días: 7 × periodos
+  assert.ok(Number.isFinite(sv({ metodo: 'cobertura', periodos: [], diasCobertura: 3 })));
+});
+test('Stock por cobertura: los datos guardados con diasPeriodo se convierten a diasPeriodo × periodos', () => {
+  assert.equal(diasTotalesDe({ periodos: [1, 2, 3], diasPeriodo: 21 }), 63);
+  assert.equal(sv({ metodo: 'cobertura', periodos: [2100, 2100], diasPeriodo: 21, diasCobertura: 3 }), 300);
 });

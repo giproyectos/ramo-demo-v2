@@ -22,7 +22,7 @@ Separador `;`, fin de línea CRLF, UTF-8 sin BOM. Columnas:
 
 `accion;planta;linea;codigo_producto;producto;fecha;cantidad;unidad;orden_provisional;version;reemplaza_version`
 
-- `orden_provisional`: `P-<id versión>-<producto>-<aaaammdd>`, por ejemplo `P-2026-12-07-v1-bloque-20261207`.
+- `orden_provisional`: `P-<id versión>-<producto>-<aaaammdd>`, por ejemplo `P-2026-12-14-v1-bloque-20261207`.
 - `codigo_producto`: código interno de la demo (o `codigoSap` del producto si existiera).
 - Las celdas que empiezan por `=`, `+`, `-` (no numérico) o `@` se neutralizan para evitar la inyección de fórmulas al abrir en Excel.
 

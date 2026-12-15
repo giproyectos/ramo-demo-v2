@@ -65,16 +65,16 @@ test('Todos leen el plan publicado', async () => {
 test('A3: el servidor rechaza con 400 valores imposibles (negativos, texto, enormes, turnos raros)', async () => {
   const cur = (await llamar('GET', '/api/estado', null, tokens.miguel)).json;
   const casos = [
-    ['necesidad negativa', (e) => { e.cfg.need.bloque['2026-12-07'].cedi = -5; }],
-    ['necesidad de un billón', (e) => { e.cfg.need.bloque['2026-12-07'].cedi = 1e12; }],
-    ['necesidad en texto', (e) => { e.cfg.need.bloque['2026-12-07'].cedi = 'abc'; }],
+    ['necesidad negativa', (e) => { e.cfg.need.bloque['2026-12-14'].cedi = -5; }],
+    ['necesidad de un billón', (e) => { e.cfg.need.bloque['2026-12-14'].cedi = 1e12; }],
+    ['necesidad en texto', (e) => { e.cfg.need.bloque['2026-12-14'].cedi = 'abc'; }],
     ['ritmo «abc»', (e) => { e.cfg.lines.bloques.ritmo = 'abc'; }],
     ['ritmo cero', (e) => { e.cfg.lines.bloques.ritmo = 0; }],
     ['turnos fraccionarios', (e) => { e.cfg.lines.bloques.turnos[0] = 1.5; }],
     ['inventario de 1e12', (e) => { e.cfg.inventory.bloque = 1e12; }],
     ['9 turnos', (e) => { e.cfg.lines.bloques.turnos[0] = 9; }],
-    ['horas de parada −3', (e) => { e.cfg.calendar.push({ date: '2026-12-08', line: 'bloques', tipo: 'parada', horas: -3 }); }],
-    ['extensión de 30 horas', (e) => { e.cfg.calendar.push({ date: '2026-12-08', line: 'bloques', tipo: 'extension', horas: 30 }); }],
+    ['horas de parada −3', (e) => { e.cfg.calendar.push({ date: '2026-12-15', line: 'bloques', tipo: 'parada', horas: -3 }); }],
+    ['extensión de 30 horas', (e) => { e.cfg.calendar.push({ date: '2026-12-15', line: 'bloques', tipo: 'extension', horas: 30 }); }],
     ['cobertura de 400 días', (e) => { e.cfg.stock.bloque = { default: { metodo: 'cobertura', diasCobertura: 400 } }; }],
   ];
   for (const [nombre, f] of casos) {
@@ -106,13 +106,13 @@ test('B3: lo que una planta guarda no borra del servidor la necesidad de las dem
   assert.equal(completo.history[0].what, 'nota de planta');
   assert.equal(completo.history[0].who, 'JEFE.BLOQUES');
   // y no puede colar un cambio de necesidad ajena
-  const e2 = clone(r.json.estado); e2.cfg.need.bloque['2026-12-07'] = { cedi: 5 };
+  const e2 = clone(r.json.estado); e2.cfg.need.bloque['2026-12-14'] = { cedi: 5 };
   assert.equal((await llamar('PUT', '/api/estado', { rev: r.json.rev, estado: e2 }, tokens['jefe.bloques'])).status, 403);
 });
 
 test('Distribución cambia la necesidad, pero no el plan; Dirección no cambia nada', async () => {
   const cur = (await llamar('GET', '/api/estado', null, tokens.daniel)).json;
-  const ok = clone(cur.estado); ok.cfg.need.bloque['2026-12-07'].cedi = 1500;
+  const ok = clone(cur.estado); ok.cfg.need.bloque['2026-12-14'].cedi = 1500;
   const r = await llamar('PUT', '/api/estado', { rev: cur.rev, estado: ok }, tokens.daniel);
   assert.equal(r.status, 200);
   const mal = clone(r.json.estado); mal.estado = 3;
@@ -144,17 +144,17 @@ test('El servidor firma el historial con el nombre real, aunque el navegador mie
 
 test('Planta confirma lo suyo (con su nombre) y no lo de otra planta', async () => {
   const cur = (await llamar('GET', '/api/estado', null, tokens['jefe.bloques'])).json;
-  const e = clone(cur.estado); e.confirmaciones['2026-12-07|bloque'] = { plan: 6000, cant: 6000, motivo: '', por: 'Otro', when: 't' };
+  const e = clone(cur.estado); e.confirmaciones['2026-12-14|bloque'] = { plan: 6000, cant: 6000, motivo: '', por: 'Otro', when: 't' };
   const r = await llamar('PUT', '/api/estado', { rev: cur.rev, estado: e }, tokens['jefe.bloques']);
-  assert.equal(r.status, 200); assert.equal(r.json.estado.confirmaciones['2026-12-07|bloque'].por, 'JEFE.BLOQUES');
-  const e2 = clone(r.json.estado); e2.confirmaciones['2026-12-07|picante'] = { plan: 1, cant: 1, motivo: '', por: 'x', when: 't' };
+  assert.equal(r.status, 200); assert.equal(r.json.estado.confirmaciones['2026-12-14|bloque'].por, 'JEFE.BLOQUES');
+  const e2 = clone(r.json.estado); e2.confirmaciones['2026-12-14|picante'] = { plan: 1, cant: 1, motivo: '', por: 'x', when: 't' };
   const r2 = await llamar('PUT', '/api/estado', { rev: r.json.rev, estado: e2 }, tokens['jefe.bloques']);
   assert.equal(r2.status, 403); assert.match(r2.json.error, /Planta Bloques/);
 });
 
 test('Una versión oficial no se puede modificar ni borrar, ni siquiera siendo Administración', async () => {
   let cur = (await llamar('GET', '/api/estado', null, tokens.miguel)).json;
-  const e = clone(cur.estado); e.oficiales.push({ id: '2026-12-07-v1', n: 1, nota: 'ok', autor: 'x' });
+  const e = clone(cur.estado); e.oficiales.push({ id: '2026-12-14-v1', n: 1, nota: 'ok', autor: 'x' });
   const r = await llamar('PUT', '/api/estado', { rev: cur.rev, estado: e }, tokens.miguel);
   assert.equal(r.status, 200); assert.equal(r.json.estado.oficiales[0].autor, 'MIGUEL');
   const mod = clone(r.json.estado); mod.oficiales[0].nota = 'cambiada';

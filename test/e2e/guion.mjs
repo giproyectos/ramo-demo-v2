@@ -69,7 +69,7 @@ try {
   ok((await pg.locator('.grid').count()) === 1, 'UX D3: doble clic en el Plan abre Capacidad y programación');
 
   // Paso 2 · festivo del martes en la línea de Bloques → rojo en Bloque
-  await pg.click('[data-act="parada"]'); await pg.fill('#f-date', '2026-12-08'); await pg.selectOption('#f-line', 'bloques'); await pg.click('#m-ok');
+  await pg.click('[data-act="parada"]'); await pg.fill('#f-date', '2026-12-15'); await pg.selectOption('#f-line', 'bloques'); await pg.click('#m-ok');
   ok((await pg.locator('.alert').allInnerTexts()).some((t) => /Bloque/.test(t)), 'paso 2: aparece el rojo en Bloque');
 
   // RF-08: la sugerencia de recorte no nombra a Ramito (no corre el mismo día que Bloque)
@@ -264,7 +264,7 @@ try {
   await pg.click('[data-tab="plan"]'); await pg.click('.top [data-act="reset"]'); await pg.click('#m-ok'); await pg.waitForSelector('.banner');
   const inicial = await pg.locator('.estado').innerText(); const versiones = await pg.locator('[data-act="versiones"]').innerText();
   ok(/inicial/i.test(inicial) && /\(0\)/.test(versiones), 'P1: tras reiniciar: estado Inicial y «Versiones oficiales (0)»');
-  ok((await pg.locator('#modal').isHidden()) && /Semana 1 · 7 dic/.test(await pg.locator('.titular').innerText()), 'P1: tras reiniciar no vuelve a pedir el nombre y arranca en la semana 1');
+  ok((await pg.locator('#modal').isHidden()) && /Semana 1 · 14 dic/.test(await pg.locator('.titular').innerText()), 'P1: tras reiniciar no vuelve a pedir el nombre y arranca en la semana 1');
 } catch (e) { fallos++; console.error('Excepción:', e.message.split('\n').slice(0,14).join(' | ')); }
 
 ok(errs.length === 0, 'sin errores de consola' + (errs.length ? ': ' + errs.join(' | ') : ''));

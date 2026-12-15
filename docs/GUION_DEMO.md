@@ -7,7 +7,7 @@ Esta pantalla lleva la franja «Datos de ejemplo»: los datos son modelados, no 
 | # | Pestaña | Qué se hace | Qué se dice |
 |---|---|---|---|
 | 1 | Capacidad y programación | Mirar la semana 1. | «Así se ve una semana sana: todo en verde y el panel de alternativas dice que no hay rojos.» |
-| 2 | Capacidad y programación | **Registrar parada, festivo o mantenimiento** → festivo el martes 8 dic, línea «Bloques y tortas». | «Aparece el rojo en Bloque.» Abrir la alerta y leer la causa en el detalle de la celda. |
+| 2 | Capacidad y programación | **Registrar parada, festivo o mantenimiento** → festivo el martes 15 dic, línea «Bloques y tortas». | «Aparece el rojo en Bloque.» Abrir la alerta y leer la causa en el detalle de la celda. |
 | 3 | Capacidad y programación | En Alternativas elegir «Bloques y tortas» → **Buscar alternativas**. Cada una trae su costo y etiquetas (A, B, C). **Ver efecto** en «Agregar turno» muestra la grilla sin aplicar nada; luego **Cargar como borrador**. | «El rojo desaparece y todavía no se aplicó nada: es un borrador. Se puede deshacer.» |
 | 4 | Capacidad y programación | **Guardar escenario** («Turno extra el lunes») → **Comparar**. | «Se pueden guardar varias salidas y compararlas con el plan vigente.» |
 | 5 | Capacidad y programación | **Aplicar**: sin causa se rechaza; elegir causa y vigencia. | «Queda con causa, autor y fecha en el historial (Configuración).» |

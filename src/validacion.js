@@ -119,7 +119,7 @@ export function validarCfg(cfg, { maxTurnos = MAX_TURNOS } = {}) {
 function validarStock(v) {
   if (!v) return { ok: true };
   if (v.cantidad != null) { const r = validarValor('necesidad', v.cantidad); if (!r.ok) return r; }
-  for (const k of ['diasPeriodo', 'diasCobertura']) if (v[k] != null) { const r = validarValor('cobertura', v[k]); if (!r.ok) return r; }
+  for (const k of ['diasPeriodo', 'diasTotales', 'diasCobertura']) if (v[k] != null) { const r = validarValor('cobertura', v[k]); if (!r.ok) return r; }
   return { ok: true };
 }
 

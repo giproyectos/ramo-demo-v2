@@ -50,7 +50,7 @@ test('plausibilidad: avisa de lo que es muy distinto de los días vecinos', () =
 
 test('validarCfg: el ejemplo es válido y cada falla se nombra', () => {
   assert.deepEqual(validarCfg(buildExample()), []);
-  const c = buildExample(); c.need.bloque['2026-12-07'].cedi = 1e12; c.lines.bloques.ritmo = 'abc'; c.lines.maiz.turnos[0] = 9;
+  const c = buildExample(); c.need.bloque['2026-12-14'].cedi = 1e12; c.lines.bloques.ritmo = 'abc'; c.lines.maiz.turnos[0] = 9;
   const e = validarCfg(c);
   assert.ok(e.some((x) => /Necesidad de bloque/.test(x)) && e.some((x) => /Ritmo de bloques/.test(x)) && e.some((x) => /Turnos de maiz/.test(x)), e.join(' | '));
 });
@@ -76,9 +76,9 @@ const prod = { nombre: 'Miguel', rol: 'produccion' };
 
 test('P1: validarCambio rechaza ritmo «abc», necesidad negativa o enorme y deja pasar lo válido', () => {
   const antes = estadoDe(buildExample());
-  const ok = clone(antes); ok.cfg.need.bloque['2026-12-07'] = { cedi: 1500 };
+  const ok = clone(antes); ok.cfg.need.bloque['2026-12-14'] = { cedi: 1500 };
   assert.equal(validarCambio(prod, antes, ok).ok, true);
-  for (const f of [(e) => { e.cfg.lines.bloques.ritmo = 'abc'; }, (e) => { e.cfg.need.bloque['2026-12-07'] = { cedi: -5 }; }, (e) => { e.cfg.need.bloque['2026-12-07'] = { cedi: 1e12 }; }]) {
+  for (const f of [(e) => { e.cfg.lines.bloques.ritmo = 'abc'; }, (e) => { e.cfg.need.bloque['2026-12-14'] = { cedi: -5 }; }, (e) => { e.cfg.need.bloque['2026-12-14'] = { cedi: 1e12 }; }]) {
     const mal = clone(antes); f(mal);
     const r = validarCambio(prod, antes, mal);
     assert.equal(r.ok, false); assert.equal(r.invalido, true); assert.match(r.motivo, /no válidos/);
@@ -86,10 +86,10 @@ test('P1: validarCambio rechaza ritmo «abc», necesidad negativa o enorme y dej
 });
 
 test('P1: solo se culpa de lo que el cambio introduce, no de datos viejos', () => {
-  const sucio = estadoDe(buildExample()); sucio.cfg.need.bloque['2026-12-07'] = { cedi: -5 };
-  const mismo = clone(sucio); mismo.cfg.need.torta['2026-12-07'] = { cedi: 100 };
+  const sucio = estadoDe(buildExample()); sucio.cfg.need.bloque['2026-12-14'] = { cedi: -5 };
+  const mismo = clone(sucio); mismo.cfg.need.torta['2026-12-14'] = { cedi: 100 };
   assert.equal(validarCambio(prod, sucio, mismo).ok, true, 'el dato viejo no bloquea un cambio ajeno');
-  const peor = clone(sucio); peor.cfg.need.torta['2026-12-07'] = { cedi: -9 };
+  const peor = clone(sucio); peor.cfg.need.torta['2026-12-14'] = { cedi: -9 };
   assert.equal(validarCambio(prod, sucio, peor).ok, false);
 });
 

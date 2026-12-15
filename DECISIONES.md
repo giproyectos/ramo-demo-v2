@@ -163,3 +163,12 @@ La carga de Excel usa un formato propio (cuatro hojas: necesidad, inventario_y_o
 - Revisado: sin números inventados con el ritmo vacío, foco visible con Tab en todos los controles, Escape cierra las ventanas, sin textos cortados en alertas.
 
 - **Animación:** la entrada animada ocurre solo al abrir la app; al cambiar de pestaña el contenido aparece de inmediato. La página «Por confirmar con Ramo» usa el mismo título y encabezados alineados a la izquierda que las demás.
+
+## Ajustes tras las llamadas con Fabio (15 de diciembre)
+
+- **Stock por cobertura:** consumo diario = suma de los periodos ÷ días totales de esos periodos; objetivo = consumo diario × días de cobertura. `diasPeriodo` pasa a `diasTotales` (por defecto 7 × periodos; los datos guardados con `diasPeriodo` se convierten a `diasPeriodo × periodos`). Sin periodos da 0. El panel del producto muestra «Objetivo fijo · Objetivo por cobertura».
+- **Datos de ejemplo:** stock de seguridad en Maíz picante (cobertura, 3 periodos, 21 días, 3 días) y Maíz queso (fijo, 300). No se puso en Chocoramo ni en Bloques porque movería las cifras del guion, como preveía el documento.
+- **Causas nuevas:** «Falta de material de empaque», «Avería de máquina», «Poca gente disponible».
+- **Fecha del demo:** `START` y `corte` pasan al lunes 14 de diciembre de 2026; el festivo del guion es el martes 15. Se regeneraron los archivos de `ejemplos/`.
+- **Lenguaje:** «Plantilla según Ramo (secuencia)» en Configuración. «Descargar plantilla» (el archivo de Excel para cargar) se dejó igual: es otro concepto.
+- **Flujo:** el selector ya estaba solo en Datos de entrada; se agregó la línea «La necesidad llega por flujo; el plan trabaja con el total».

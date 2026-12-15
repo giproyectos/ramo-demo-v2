@@ -16,7 +16,7 @@ test('Las versiones oficiales se numeran por semana', () => {
   assert.equal(v2.n, 2);
   assert.equal(siguienteNumero([v1, v2], START), 3);
   assert.equal(siguienteNumero([v1, v2], D(7)), 1); // otra semana empieza en 1
-  assert.match(etiqueta(v2), /^v2 · semana del 07\/12$/);
+  assert.match(etiqueta(v2), /^v2 · semana del 14\/12$/);
 });
 
 test('Una versión oficial es una copia: cambiar el plan después no la toca', () => {

@@ -1,4 +1,4 @@
-import { compute, applyOps, repeatOps, describeOp, weekSummary, alerts, stockValue, addDays, wd, scheduleSet, rollWeek, reencuadrar, alternativas, familiasConRojo, sinCubrirPorProducto, ALT_TIPOS, DIAS, DIAS_LARGO, FLUJO_NOMBRE, fmt, costosDe, COSTOS } from './engine.js';
+import { compute, applyOps, repeatOps, describeOp, weekSummary, alerts, stockValue, diasTotalesDe, addDays, wd, scheduleSet, rollWeek, reencuadrar, alternativas, familiasConRojo, sinCubrirPorProducto, ALT_TIPOS, DIAS, DIAS_LARGO, FLUJO_NOMBRE, fmt, costosDe, COSTOS } from './engine.js';
 import { buildExample, weekPattern } from './data.js';
 import { parseUpload, parseDate } from './upload.js';
 import { datosReunion, htmlReunion } from './reporte.js';
@@ -20,7 +20,7 @@ const dshort = (d) => `${+d.slice(8)} ${MESES[+d.slice(5, 7) - 1]}`;
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const ESTADOS = ['Inicial', 'Enviado a Distribución', 'Ajustado', 'Oficial'];
 const EFECTO_ESTADO = ['plan en preparación; se puede editar.', 'compartido para revisión; se puede seguir editando.', 'plan cerrado: abre la confirmación de las plantas.', 'guarda una versión numerada y bloquea los cambios.'];
-const CAUSAS = ['Empaque', 'Personal', 'Equipo', 'Calidad', 'Limpieza', 'Foco de planta', 'Otra'];
+const CAUSAS = ['Empaque', 'Falta de material de empaque', 'Personal', 'Poca gente disponible', 'Equipo', 'Avería de máquina', 'Calidad', 'Limpieza', 'Foco de planta', 'Otra'];
 
 const base0 = buildExample();
 const KEY = 'ramo-demo-v2';
@@ -259,12 +259,13 @@ function planDetail({ prod: pid, week: w }) {
     <input type="number" data-adj-delta placeholder="± cantidad"></div>
     <input data-adj-motivo placeholder="Motivo (obligatorio)" style="width:100%;margin-top:6px"><button data-act="adj-plan" style="margin-top:6px" ${a.runs.length ? '' : 'disabled'}>Registrar ajuste</button>
     <h3 style="margin-top:10px">Stock objetivo (esta semana)</h3>
+    <div class="small muted">Objetivo fijo: <b>${N(stockValue({ ...sv, metodo: 'fijo' }))}</b> · Objetivo por cobertura: <b>${N(stockValue({ ...sv, metodo: 'cobertura' }))}</b></div>
     <select data-so-metodo><option value="fijo" ${sv.metodo === 'fijo' ? 'selected' : ''}>Cantidad fija</option><option value="cobertura" ${sv.metodo === 'cobertura' ? 'selected' : ''}>Días de cobertura</option></select>
     ${sv.metodo === 'fijo' ? `<input type="number" data-so-cant value="${sv.cantidad || 0}" style="width:100%;margin-top:4px">` :
-      `<div class="small muted" style="margin-top:4px">Consumo diario = promedio de los periodos ÷ días por periodo</div>
+      `<div class="small muted" style="margin-top:4px">Consumo diario = suma de los periodos ÷ estos días</div>
       <input data-so-per value="${(sv.periodos || []).join(', ')}" placeholder="Periodos (ej. 63000, 63000)" style="width:100%;margin-top:4px">
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:4px"><input type="number" data-so-dp value="${sv.diasPeriodo || 21}" title="Días por periodo"><input type="number" data-so-dc value="${sv.diasCobertura || 0}" title="Días de cobertura"></div>
-      <div class="small muted">Días por periodo · días de cobertura</div>`}
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:4px"><input type="number" data-so-dp value="${diasTotalesDe(sv)}" title="Días totales de los periodos (21 o 15 según Ramo)" aria-label="Días totales de los periodos"><input type="number" data-so-dc value="${sv.diasCobertura || 0}" title="Días de cobertura"></div>
+      <div class="small muted">Días totales de los periodos (21 o 15 según Ramo) · días de cobertura</div>`}
     <button data-act="so-apply" style="margin-top:6px">Aplicar stock objetivo</button></div>`;
 }
 // Sugerencia de recorte: solo productos que corren el mismo día y en la misma línea que el faltante (RF-08).
@@ -537,7 +538,7 @@ function datosView() {
       <label>Fecha de corte <input type="date" data-corte${ed('corte')} value="${cfg.corte}"></label><button data-act="load">Cargar archivo</button></div>
     <div class="sec"><h2 style="margin-top:4px">Necesidad por día</h2>
     <div class="bar" style="padding:0 0 6px"><label>Flujo <select data-flujo>${Object.entries(FLUJO_NOMBRE).map(([k, n]) => `<option value="${k}" ${k === fl ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-      <span class="muted small">Se edita un flujo a la vez; el total semanal suma los cuatro. Hard Discount y exportación son bajo pedido.</span></div>
+      <span class="muted small">La necesidad llega por flujo; el plan trabaja con el total. Se edita un flujo a la vez; el total semanal suma los cuatro. Hard Discount y exportación son bajo pedido.</span></div>
     <div class="card scroll"><table><thead><tr><th>Producto</th>${days.map((d, i) => `<th style="text-align:center">${DIAS[i]}<br><small class="muted">${dshort(d)}</small></th>`).join('')}<th>Total semana</th></tr></thead><tbody>${rows}</tbody></table></div>
     <h2>Inventario disponible en planta</h2>
     <p class="muted small">Producto terminado en planta al corte del ${dshort(cfg.corte)}. No incluye el inventario del CEDI. Un valor negativo es lo que quedó sin cubrir y viene de la semana anterior.</p>
@@ -562,7 +563,7 @@ function confView() {
   const c = S.cfg;
   return `<div class="sec">
   <h2>Productos y líneas</h2>
-  <table><thead><tr><th>Producto</th><th>Familia</th><th>Plantilla según Ramo</th><th>Línea</th><th>Factor a unidad productiva</th><th>Prioridad</th></tr></thead><tbody>
+  <table><thead><tr><th>Producto</th><th>Familia</th><th>Plantilla según Ramo (secuencia)</th><th>Línea</th><th>Factor a unidad productiva</th><th>Prioridad</th></tr></thead><tbody>
   ${c.products.map((p) => `<tr><td>${esc(p.nombre)}</td><td>${esc(p.familia)}</td><td>${p.plantilla} <span class="muted small">(por confirmar)</span></td><td>${esc(c.lines[p.linea].nombre)}</td>
     <td><input type="number" step="any" value="${p.factor}" data-cfg="factor|${p.id}"></td><td><input type="number" value="${p.prioridad}" data-cfg="prioridad|${p.id}"></td></tr>`).join('')}</tbody></table>
   <table style="margin-top:10px"><thead><tr><th>Línea</th><th>Ritmo (por hora)</th><th>Unidad</th><th>Horas por turno</th><th>Cuadrilla</th><th>Planta</th><th>Turnos L M X J V S D</th></tr></thead><tbody>
@@ -680,7 +681,7 @@ function bind() {
     if (t.matches('[data-alt-fam]')) { S.altFam = t.value; return render(); }
     if (t.matches('[data-flujo]')) { S.flujo = t.value; return render(); }
     if (t.matches('[data-need],[data-inv],[data-ord],[data-corte]')) return editarDato(t);
-    if (t.matches('[data-so-metodo]')) { const sp = S.selPlan; const cur = { metodo: t.value, cantidad: 0, periodos: [], diasPeriodo: 21, diasCobertura: 0 }; return pushOp({ t: 'stock', prod: sp.prod, week: wStart(sp.week), val: cur }); }
+    if (t.matches('[data-so-metodo]')) { const sp = S.selPlan; const cur = { metodo: t.value, cantidad: 0, periodos: [], diasTotales: 21, diasCobertura: 0 }; return pushOp({ t: 'stock', prod: sp.prod, week: wStart(sp.week), val: cur }); }
     if (t.matches('[data-cfg]') || t.matches('[data-netted]')) { if (blocked()) return render(); }
     if (t.matches('[data-cfg]')) {
       const [what, id] = t.dataset.cfg.split('|');
@@ -858,7 +859,7 @@ function act(a) {
     case 'so-apply': {
       const sp = S.selPlan, m = v('[data-so-metodo]');
       const val = m === 'fijo' ? { metodo: 'fijo', cantidad: +v('[data-so-cant]') || 0 }
-        : { metodo: 'cobertura', periodos: v('[data-so-per]').split(/[,;\s]+/).filter(Boolean).map(Number).filter((x) => !isNaN(x)), diasPeriodo: +v('[data-so-dp]') || 21, diasCobertura: +v('[data-so-dc]') || 0 };
+        : { metodo: 'cobertura', periodos: v('[data-so-per]').split(/[,;\s]+/).filter(Boolean).map(Number).filter((x) => !isNaN(x)), diasTotales: +v('[data-so-dp]') || 0, diasCobertura: +v('[data-so-dc]') || 0 };
       return pushOp({ t: 'stock', prod: sp.prod, week: wStart(sp.week), val });
     }
     case 'costos-reset': { if (blocked()) return; S.cfg.costos = { ...COSTOS }; S.alt = null; S.history.unshift({ when: now(), who: autor(), what: 'Pesos de costo restablecidos a los valores por defecto', causa: 'Configuración' }); return render(); }

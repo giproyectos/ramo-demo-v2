@@ -33,11 +33,18 @@ export function stockObjetivo(cfg, pid, mondayISO) {
   const v = s?.weeks?.[mondayISO] || s?.default || { metodo: 'fijo', cantidad: 0 };
   return stockValue(v);
 }
+// Stock objetivo por cobertura (Fabio): consumo diario = suma de los N periodos ÷ días totales de esos periodos; objetivo = consumo diario × días de cobertura.
+// Compatibilidad: los datos guardados con `diasPeriodo` (días de un periodo) equivalen a diasPeriodo × cantidad de periodos.
+export const diasTotalesDe = (v) => {
+  const n = (v.periodos || []).length;
+  return v.diasTotales > 0 ? v.diasTotales : v.diasPeriodo > 0 ? v.diasPeriodo * n : 7 * n;
+};
 export function stockValue(v) {
   if (v.metodo === 'cobertura') {
     const per = v.periodos || [];
-    if (!per.length || !v.diasPeriodo) return 0;
-    const consumo = per.reduce((a, b) => a + b, 0) / per.length / v.diasPeriodo;
+    const dias = diasTotalesDe(v);
+    if (!per.length || !(dias > 0)) return 0;
+    const consumo = per.reduce((a, b) => a + b, 0) / dias;
     return Math.round(consumo * (v.diasCobertura || 0));
   }
   return Math.round(v.cantidad || 0);

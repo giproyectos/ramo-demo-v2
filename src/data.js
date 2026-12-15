@@ -1,7 +1,7 @@
 // Datos de ejemplo. Todo lo de aquí es [Ejemplo] salvo la semana base (5.1), que viene de Ramo.
 import { addDays, wd } from './engine.js';
 
-export const START = '2026-12-07'; // lunes
+export const START = '2026-12-14'; // lunes
 const WEEK_FACTOR = [1, 1, 1.02, 1, 0.98, 1.03, 1, 1, 1, 1.02, 1, 1.04, 1];
 const CHOCO_FACTOR = [1, 1, 1.02, 1, 0.98, 1.03, 1.18, 1, 1, 1.02, 1, 1.04, 1]; // semana 7: promoción
 
@@ -44,11 +44,16 @@ export function buildExample() {
   need['choco-u'][addDays(START, 3)].hd = 20000;
   need['bloque'][addDays(START, 8)].export = 500;
   return {
-    startDate: START, nWeeks: 13, corte: '2026-12-07',
+    startDate: START, nWeeks: 13, corte: '2026-12-14',
     products, lines, need,
     inventory: { torta: 2000, ramito: 4000, queso: 1200, natural: 2400 },
     orders: { picante: [{ date: addDays(START, 1), qty: 1500 }] },
-    stock: {}, calendar: [], adjustments: {}, scheduleEdits: [], turnosByDate: {},
+    // Stock de seguridad de ejemplo. Va en los maíces, no en Chocoramo ni en Bloques, para no mover las cifras del guion.
+    stock: {
+      picante: { default: { metodo: 'cobertura', periodos: [5600, 5700, 5800], diasTotales: 21, diasCobertura: 3 } },
+      queso: { default: { metodo: 'fijo', cantidad: 300 } },
+    },
+    calendar: [], adjustments: {}, scheduleEdits: [], turnosByDate: {},
     rules: [], ordersNetted: false,
   };
 }

@@ -28,7 +28,7 @@ test('Dirección y Planta no pueden tocar el plan', () => {
 
 test('Distribución solo cambia necesidad, inventario, órdenes y corte', () => {
   const a = base();
-  const ok = clone(a); ok.cfg.need.bloque['2026-12-07'].cedi = 1234; ok.cfg.inventory.torta = 5; ok.cfg.orders.torta = [{ date: '2026-12-08', qty: 10 }]; ok.cfg.corte = '2026-12-08';
+  const ok = clone(a); ok.cfg.need.bloque['2026-12-14'].cedi = 1234; ok.cfg.inventory.torta = 5; ok.cfg.orders.torta = [{ date: '2026-12-15', qty: 10 }]; ok.cfg.corte = '2026-12-15';
   assert.equal(validarCambio(U('distribucion'), a, ok).ok, true);
   const mal = clone(a); mal.cfg.lines.bloques.ritmo = 1;
   const r = validarCambio(U('distribucion'), a, mal);
@@ -68,10 +68,10 @@ test('Las versiones oficiales son inmutables: solo se agregan', () => {
 
 test('Planta solo confirma sus productos y no borra confirmaciones', () => {
   const a = base(), b = clone(a);
-  b.confirmaciones['2026-12-07|bloque'] = { plan: 1, cant: 1, motivo: '', por: 'x', when: 't' };
+  b.confirmaciones['2026-12-14|bloque'] = { plan: 1, cant: 1, motivo: '', por: 'x', when: 't' };
   assert.equal(validarCambio(U('planta', 'Planta Bloques'), a, b).ok, true);
   assert.match(validarCambio(U('planta', 'Planta Maíz'), a, b).motivo, /Solo puedes confirmar los productos de Planta Maíz/);
-  const c = clone(b), d = clone(b); delete d.confirmaciones['2026-12-07|bloque'];
+  const c = clone(b), d = clone(b); delete d.confirmaciones['2026-12-14|bloque'];
   assert.match(validarCambio(U('planta', 'Planta Bloques'), b, d).motivo, /no se borran/);
   assert.equal(validarCambio(U('direccion'), a, b).ok, false);
   assert.equal(validarCambio(U('produccion'), a, b).ok, true); // Producción confirma en nombre de la planta
@@ -87,12 +87,12 @@ test('La primera publicación solo la hace Producción', () => {
 test('Sellar: el servidor pone el nombre real en lo nuevo y no toca lo anterior', () => {
   const a = base(); a.history = [{ who: 'Ana', what: 'vieja' }];
   const b = clone(a); b.history.unshift({ who: 'FALSO', what: 'nueva' });
-  b.confirmaciones['2026-12-07|bloque'] = { plan: 1, cant: 1, por: 'FALSO', when: 't' };
+  b.confirmaciones['2026-12-14|bloque'] = { plan: 1, cant: 1, por: 'FALSO', when: 't' };
   b.oficiales = [{ id: 'v1', autor: 'FALSO' }];
   const s = sellar({ rol: 'planta', nombre: 'Jefe Bloques' }, a, b);
   assert.equal(s.history[0].who, 'Jefe Bloques');
   assert.equal(s.history[1].who, 'Ana');
-  assert.equal(s.confirmaciones['2026-12-07|bloque'].por, 'Jefe Bloques');
+  assert.equal(s.confirmaciones['2026-12-14|bloque'].por, 'Jefe Bloques');
   assert.equal(s.oficiales[0].autor, 'Jefe Bloques');
   assert.equal(b.history[0].who, 'FALSO'); // no modifica la entrada
 });
