@@ -390,8 +390,8 @@ table.preg textarea{font:inherit}
 
 /* Pantallas de 901 a 1699 px: el panel lateral pasa debajo de la tabla para que se vean los siete días y la columna «Semana». */
 @media (min-width:901px) and (max-width:1699px){
-  .layout{grid-template-columns:minmax(0,1fr);gap:16px}
-  .layout .side{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));align-items:start}
+  .layout-cap{grid-template-columns:minmax(0,1fr);gap:16px}
+  .layout-cap .side{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));align-items:start}
 }
 
 /* Pregúntale al plan (cajón lateral) */
@@ -405,3 +405,24 @@ table.preg textarea{font:inherit}
 .cajon-resp{margin-top:8px;font-size:14px}
 .cajon-resp ul{padding-left:18px}
 .mot-dato{max-width:130px;white-space:normal}
+
+/* Todo lo que es IA lleva marco ámbar y la marca «✦ IA». */
+.ia-ico{width:1em;height:1em;fill:currentColor;vertical-align:-.12em;margin-right:4px;flex:none}
+.ia-marca{display:inline-flex;align-items:center;font:800 11px/1 var(--texto);letter-spacing:.08em;padding:3px 6px 3px 4px;background:var(--ambar);color:var(--tinta);margin-right:6px;vertical-align:middle;white-space:nowrap}
+.f2-card{position:relative;border:1.5px solid var(--ambar);border-left-width:5px;padding-top:12px}
+.f2-card::before{content:"✦ IA";position:absolute;top:-9px;right:10px;font:800 11px/1 var(--texto);letter-spacing:.08em;padding:3px 6px;background:var(--ambar);color:var(--tinta)}
+.etiqueta-f2{display:inline-flex;align-items:center}
+.ia-rail{margin-top:10px;border:1.5px dashed rgba(203,216,206,.4);padding:14px 8px 8px;position:relative}
+.ia-rail.on{border:1.5px solid var(--ambar)}
+.ia-rail .ia-marca{position:absolute;top:-9px;left:8px;margin:0}
+.ia-rail .f2-switch{margin-top:0;width:100%}
+.ia-rail .f2-preg{display:flex;align-items:center;justify-content:center;margin-top:8px;width:100%;box-sizing:border-box;padding:8px 6px;font-size:13px}
+.ia-rail .f2-preg:disabled{visibility:hidden}
+.ia-banda{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-height:64px;margin:8px 28px 0 calc(var(--rail) + 28px)!important;padding:10px 12px;border:1.5px solid var(--ambar);background:rgba(242,176,30,.1);box-sizing:border-box}
+.ia-banda .f2-cap{margin-left:0}
+.ia-banda .ia-txt{flex:1 1 320px}
+.cajon{border:0;border-left:5px solid var(--ambar)}
+.cajon .ia-marca{font-size:12px}
+@media (max-width:900px){.ia-banda{margin-left:12px!important;margin-right:12px!important}}
+.top>.ia-rail{order:3;margin:auto 22px 0 22px}
+.top>.ia-rail~button{margin-top:12px}

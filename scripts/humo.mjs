@@ -40,7 +40,7 @@ async function recorrido(f2) {
     ok((await pg.locator('.draft.empty').count()) === 1, `${et}: alternativa aplicada con causa`);
     if (f2) {
       await pg.click('[data-f2-cap="esperada"]'); await sinNaN('capacidad esperada');
-      ok((await pg.locator('.f2-ley').innerText()).includes('8 de cada 10 semanas'), `${et}: leyenda de la capacidad esperada`);
+      ok((await pg.locator('.ia-banda').innerText()).includes('8 de cada 10 semanas'), `${et}: leyenda de la capacidad esperada`);
       await pg.click('[data-f2-cap="nominal"]');
     }
     // enviar

@@ -49,7 +49,7 @@ try {
   // Capa de IA: apagada al abrir, sin nombre pedido, y cada pieza con su leyenda.
   await entrar('?demo=guion');
   ok(await pg.locator('#f-autor').count() === 0, 'Presentación: no pide nombre (queda precargado)');
-  ok(await pg.locator('[data-act="f2"]').getAttribute('aria-checked') === 'false' && await pg.locator('[data-act="cajon"]').count() === 0, 'IA: arranca apagada y sin «Pregúntale al plan»');
+  ok(await pg.locator('[data-act="f2"]').getAttribute('aria-checked') === 'false' && await pg.locator('[data-act="cajon"]').isDisabled(), 'IA: arranca apagada y sin «Pregúntale al plan»');
   await pg.click('[data-tab="conf"]');
   ok(!/Pesos aprendidos|Umbral para pedir motivo/i.test(await txt()), 'IA apagada: Configuración sin pesos aprendidos ni umbral');
   await pg.click('[data-tab="cap"]');

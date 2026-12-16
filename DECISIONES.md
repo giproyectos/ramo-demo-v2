@@ -216,3 +216,9 @@ Solo cambian textos (nombres, formatos, familias, líneas, plantas y cuadrillas)
 - **E:** con la IA encendida, un cambio de necesidad a más de 25 % (umbral editable en Configuración, «Supuesto») del promedio de las últimas 8 semanas del mismo producto y día pide motivo; el botón queda desactivado hasta elegirlo. El motivo entra al borrador, al historial (causa) y se ve junto al valor en Datos de entrada. La historia diaria sale de la necesidad base del demo con ruido de 6 %.
 - **F:** cajón «Pregúntale al plan» con cuatro preguntas guiadas, sin texto libre. Las cifras salen de `compute`, `weekSummary`, `alerts` y `sinCubrirPorProducto`; la redacción es de plantillas. El festivo del martes en Bloques y tortas da 2.800 sin cubrir y 7 h.
 - `engine.js` no cambió.
+
+## Marca visual de la IA y estabilidad de la pantalla (16 dic 2026)
+
+- Todo lo que es IA lleva marco ámbar y la marca «✦ IA»: bloque del interruptor y «Pregúntale al plan» en el riel, franja de capacidad, tarjetas (cobertura, ajustes de Distribución, pesos aprendidos, puestos de alternativas, contexto del «¿Seguro?»), cajón y etiquetas de origen.
+- Sin saltos: el interruptor y «Pregúntale al plan» ocupan siempre el mismo sitio en el riel; la franja de capacidad tiene alto fijo y su texto cambia entre Nominal y Esperada, en vez de agregar una fila; la barra de la semana ya no se parte al encender la IA.
+- El panel lateral pasa debajo de la tabla solo en Capacidad y programación (no en el Plan); al elegir una celda, el detalle se desplaza a la vista.

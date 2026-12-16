@@ -87,13 +87,14 @@ const F2 = { on: false, capacidad: 'nominal', servicio: 90 };
 let _hist = null;
 const HIST = () => (_hist ||= historiaEjemplo());
 const factoresF2 = () => factoresEsperados(HIST().lineas);
-const ETIQUETA_F2 = '<span class="etiqueta-f2">Calculado con el historial de ejemplo de las últimas semanas</span>';
+const IA_ICONO = '<svg class="ia-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>';
+const ETIQUETA_F2 = `<span class="etiqueta-f2">${IA_ICONO}Calculado con el historial de ejemplo de las últimas semanas</span>`;
 const CAJON = { on: false, q: 0, linea: 'bloques' };
 let _apr = null;
 const APR = () => (_apr ||= aprenderPesos(HIST().decisiones));
 const PESOS_NOMBRE = [['extra', 'Hora extra'], ['sinCubrir', 'Hora sobre la capacidad'], ['adelantado', 'Día de inventario adelantado'], ['secuencia', 'Cambio de secuencia']];
 const descAlt = (a) => `${fnum(a.extra)} h extra · ${fnum(a.sinCubrir)} h sobre la capacidad · ${fnum(a.adelantado)} días adelantados · ${fnum(a.secuencia)} cambio${a.secuencia === 1 ? '' : 's'} de secuencia`;
-const ETIQUETA_DEC = '<span class="etiqueta-f2">Calculado con decisiones de ejemplo</span>';
+const ETIQUETA_DEC = `<span class="etiqueta-f2">${IA_ICONO}Calculado con decisiones de ejemplo</span>`;
 const ETIQUETA_PLANTILLA = '<p class="small muted">Respuesta armada con plantillas; las cifras salen del motor.</p>';
 let res, resNom, cfg;
 function recalc() {
@@ -160,8 +161,9 @@ function render() {
       <h1><span class="marca">Ramo</span><span>Capacidad y programación</span></h1>
     </div>
     <button data-act="roll" title="Cierra la semana 1 y abre una nueva al final del horizonte">Abrir semana siguiente ›</button>
+    <div class="ia-rail${F2.on ? ' on' : ''}"><span class="ia-marca">${IA_ICONO}IA</span>
     <button class="f2-switch" role="switch" aria-checked="${F2.on}" data-act="f2" title="Cobertura sugerida, capacidad esperada y aviso de ajustes. Se calculan aquí con un historial de ejemplo de las últimas semanas; nada cambia el plan sin pasar antes por el borrador."><span class="f2-knob"></span>Propuestas de la IA · con historial de ejemplo</button>
-    ${F2.on ? '<button class="f2-preg" data-act="cajon">Pregúntale al plan</button>' : ''}
+    <button class="f2-preg" data-act="cajon" ${F2.on ? '' : 'disabled tabindex="-1" aria-hidden="true"'}>${IA_ICONO}Pregúntale al plan</button></div>
     ${USO.modo === 'local' ? '<button class="reiniciar" data-act="reset" title="Borra el trabajo guardado en este navegador y vuelve a los datos de ejemplo">Reiniciar demo</button>' : ''}
     ${USO.modo === 'servidor' ? `<span class="meta">${esc(USO.usuario.nombre)} · ${ROLES[USO.usuario.rol]}${USO.usuario.planta ? ' · ' + esc(USO.usuario.planta) : ''}${puedeCap('plan') ? '' : puedeCap('datos') ? ' · solo datos de entrada' : puedeCap('confirmar') ? ' · confirma su planta' : ' · solo lectura'} <button data-act="salir">Salir</button></span>` : ''}
     <div class="tabs">
@@ -346,13 +348,13 @@ function sugerirRecorte(p, a) {
 }
 
 // ---------------- Capacidad y programación ----------------
-function selectorCapacidad() {
+function bandaCapacidad() {
   const b = (k, t) => `<button data-f2-cap="${k}" aria-pressed="${F2.capacidad === k}" class="${F2.capacidad === k ? 'on' : ''}">${t}</button>`;
-  return `<span class="f2-cap" role="group" aria-label="Capacidad"><b>Capacidad:</b> ${b('nominal', 'Nominal')}${b('esperada', 'Esperada')} ${ETIQUETA_F2}</span>`;
-}
-function leyendaEsperada() {
   const f = factoresF2();
-  return `<div class="small f2-ley"><span class="chip margen">~ Cabe, sin margen</span> Esperada = lo que se cumplió en 8 de cada 10 semanas de la historia de ejemplo (${Object.entries(f).map(([l, v]) => `${esc(cfg.lines[l]?.nombre || l)} ${fnum(Math.round(v * 1000) / 10)} %`).join(' · ')}). Las celdas muestran el efecto de esa capacidad. ${ETIQUETA_F2}</div>`;
+  const txt = F2.capacidad === 'esperada'
+    ? `<span class="chip margen">~ Cabe, sin margen</span> Esperada = lo que se cumplió en 8 de cada 10 semanas de la historia de ejemplo (${Object.entries(f).map(([l, v]) => `${esc(cfg.lines[l]?.nombre || l)} ${fnum(Math.round(v * 1000) / 10)} %`).join(' · ')}). Las celdas muestran el efecto de esa capacidad.`
+    : 'Nominal = lo que dicen los turnos. Pasa a «Esperada» para ver si cada semana cabe con lo que se cumple de verdad en la historia de ejemplo.';
+  return `<div class="ia-banda"><span class="ia-marca">${IA_ICONO}IA</span><b>Capacidad:</b> <span class="f2-cap" role="group" aria-label="Capacidad">${b('nominal', 'Nominal')}${b('esperada', 'Esperada')}</span><span class="small ia-txt">${txt} ${ETIQUETA_F2}</span></div>`;
 }
 function capView(sm) {
   const w = S.week, a = w * 7, days = Array.from({ length: 7 }, (_, i) => addDays(wStart(), i));
@@ -390,14 +392,13 @@ function capView(sm) {
       <span class="muted small">Corte: ${dshort(cfg.corte)}</span>
       <label>Secuencia <select data-seq>${Object.keys(S.sequences).map((k) => `<option ${k === S.seqName ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select></label>
       <button class="primary" data-act="parada">Parada o festivo</button>
-      ${F2.on ? selectorCapacidad() : ''}
       <span class="sp"></span><button class="primary" data-act="resumen">Resumen para la reunión</button>
       <details class="mas"><summary>Más ▾</summary><div><button data-act="seq-change">Cambiar secuencia</button><button data-act="seq-save">Guardar como secuencia</button><button data-act="export-plan">Exportar</button><button data-act="load">Cargar archivo</button></div></details></div>
     <div class="strip">${cfg.nWeeks} semanas: ${strip} <span style="margin-left:8px"><span class="chip verde">✓ Cabe</span> <span class="chip rojo">✗ No cabe</span> <span class="chip sinritmo">? Sin calcular</span> <span class="muted">(más oscuro = más grave)</span></span></div>
-    ${F2.on && F2.capacidad === 'esperada' ? leyendaEsperada() : ''}
-    <div class="layout"><div class="card scroll"><table class="grid"><thead><tr><th>Familia / producto</th>${days.map((d, i) => `<th class="dh" draggable="true" data-dh="${d}">${DIAS[i]}<small>${dshort(d)}</small></th>`).join('')}<th>Semana</th></tr></thead><tbody>${body}</tbody></table></div>
+    ${F2.on ? bandaCapacidad() : ''}
+    <div class="layout layout-cap"><div class="card scroll"><table class="grid"><thead><tr><th>Familia / producto</th>${days.map((d, i) => `<th class="dh" draggable="true" data-dh="${d}">${DIAS[i]}<small>${dshort(d)}</small></th>`).join('')}<th>Semana</th></tr></thead><tbody>${body}</tbody></table></div>
     <div class="side"><div class="card"><h3>Alertas (${gr.length} ${gr.length === 1 ? 'causa' : 'causas'})</h3>${gr.length ? gr.map((g) => `<div class="alert ${g.tipo === 'sinritmo' ? 'warn' : ''}" data-alert="${g.indice}" tabindex="0"><b>▲ ${esc(g.titulo)}</b>${g.tipo === 'carga' ? `<br>${g.productos.length ? esc(g.productos.join(', ')) + ' · ' : ''}${N(g.unidades)} sin cubrir · ${H1(g.horas)} h sobre la capacidad<br><span class="small muted">${esc(rangoDias(g))}</span> <button data-alt-ir="${esc(g.familia)}">Ver alternativas</button>` : ''}</div>`).join('') : '<span class="ok">✓ Todo cabe esta semana.</span>'}</div>
-      <div class="card"><h3>Detalle de la celda</h3>${detail}</div>${changesCard()}
+      <div class="card" id="detalle-celda"><h3>Detalle de la celda</h3>${detail}</div>${changesCard()}
       ${altCard()}</div></div></div>`;
 }
 const alertasSemana = () => alerts(res, S.week).concat(alertasConfirmacion(cfg, res, S.week, S.confirmaciones)).sort((x, y) => x.date.localeCompare(y.date));
@@ -730,7 +731,7 @@ function bind() {
       if (a) { const pid = a.prod || cfg.products.find((p) => p.linea === a.line)?.id || cfg.products[0].id; S.sel = { prod: pid, date: a.date }; }
       return render();
     }
-    if ((el = g('[data-cell]')) && !g('button,select,input')) { const [p, d] = el.dataset.cell.split('|'); S.sel = { prod: p, date: d }; return render(); }
+    if ((el = g('[data-cell]')) && !g('button,select,input')) { const [p, d] = el.dataset.cell.split('|'); S.sel = { prod: p, date: d }; render(); if (innerWidth < 1700) document.querySelector('#detalle-celda')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
     if ((el = g('[data-restore]'))) return restoreVersion(+el.dataset.restore);
     if ((el = g('[data-conf100]'))) { if (sinPermiso('confirmar')) return; try { registrarConf(el.dataset.conf100); } catch (err) { return toast(err.message); } return render(); }
     if ((el = g('[data-confotra]'))) return sinPermiso('confirmar') ? undefined : modalConfOtra(el.dataset.confotra);
@@ -1017,7 +1018,7 @@ function respuestaPlan(q) {
   return htmlCambiosPlan(cmp);
 }
 function cajonHtml() {
-  return `<aside class="cajon" role="dialog" aria-label="Pregúntale al plan"><div class="cajon-top"><h2>Pregúntale al plan</h2><button data-act="cajon-cerrar" aria-label="Cerrar">×</button></div>
+  return `<aside class="cajon" role="dialog" aria-label="Pregúntale al plan"><div class="cajon-top"><h2><span class="ia-marca">${IA_ICONO}IA</span> Pregúntale al plan</h2><button data-act="cajon-cerrar" aria-label="Cerrar">×</button></div>
     <p class="small muted">Cuatro preguntas guiadas. Ninguna cambia el plan.</p>
     <div class="cajon-qs">${PREGUNTAS_PLAN.map((t, i) => `<button data-cajon-q="${i}" class="${CAJON.q === i ? 'on' : ''}">${t}</button>`).join('')}</div>
     <div class="cajon-resp" data-cajon-resp>${respuestaPlan(CAJON.q)}${ETIQUETA_PLANTILLA}</div></aside>`;
