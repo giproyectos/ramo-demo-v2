@@ -24,7 +24,7 @@ const ok = (c, m) => { console.log(c ? 'OK  ' : 'FALLA', m); if (!c) fallos++; }
 const b = await chromium.launch();
 
 async function recorrido(f2) {
-  const pg = await (await b.newContext({ viewport: { width: 1500, height: 1000 }, acceptDownloads: true })).newPage();
+  const pg = await (await b.newContext({ viewport: { width: 1800, height: 1000 }, acceptDownloads: true })).newPage();
   const errs = [], et = f2 ? 'Fase 2 encendida' : 'Fase 2 apagada';
   pg.on('pageerror', (e) => errs.push(e.message));
   pg.on('console', (m) => m.type() === 'error' && !m.location().url.endsWith('/api/salud') && errs.push(m.text() + ' ' + (m.location().url || '')));

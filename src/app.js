@@ -89,6 +89,7 @@ const HIST = () => (_hist ||= historiaEjemplo());
 const factoresF2 = () => factoresEsperados(HIST().lineas);
 const IA_ICONO = '<svg class="ia-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>';
 const ETIQUETA_F2 = `<span class="etiqueta-f2">${IA_ICONO}Calculado con el historial de ejemplo de las últimas semanas</span>`;
+const SIDE = { on: false };
 const CAJON = { on: false, q: 0, linea: 'bloques' };
 let _apr = null;
 const APR = () => (_apr ||= aprenderPesos(HIST().decisiones));
@@ -397,7 +398,8 @@ function capView(sm) {
     <div class="strip">${cfg.nWeeks} semanas: ${strip} <span style="margin-left:8px"><span class="chip verde">✓ Cabe</span> <span class="chip rojo">✗ No cabe</span> <span class="chip sinritmo">? Sin calcular</span> <span class="muted">(más oscuro = más grave)</span></span></div>
     ${F2.on ? bandaCapacidad() : ''}
     <div class="layout layout-cap"><div class="card scroll"><table class="grid"><thead><tr><th>Familia / producto</th>${days.map((d, i) => `<th class="dh" draggable="true" data-dh="${d}">${DIAS[i]}<small>${dshort(d)}</small></th>`).join('')}<th>Semana</th></tr></thead><tbody>${body}</tbody></table></div>
-    <div class="side"><div class="card"><h3>Alertas (${gr.length} ${gr.length === 1 ? 'causa' : 'causas'})</h3>${gr.length ? gr.map((g) => `<div class="alert ${g.tipo === 'sinritmo' ? 'warn' : ''}" data-alert="${g.indice}" tabindex="0"><b>▲ ${esc(g.titulo)}</b>${g.tipo === 'carga' ? `<br>${g.productos.length ? esc(g.productos.join(', ')) + ' · ' : ''}${N(g.unidades)} sin cubrir · ${H1(g.horas)} h sobre la capacidad<br><span class="small muted">${esc(rangoDias(g))}</span> <button data-alt-ir="${esc(g.familia)}">Ver alternativas</button>` : ''}</div>`).join('') : '<span class="ok">✓ Todo cabe esta semana.</span>'}</div>
+    <button class="side-asa${gr.length ? ' con-alertas' : ''}" data-act="side" aria-expanded="${SIDE.on}">${SIDE.on ? 'Cerrar panel ›' : `‹ ${gr.length ? `Alertas (${gr.length}) · ` : ''}Detalle y alternativas`}</button>
+    <div class="side${SIDE.on ? ' abierto' : ''}"><div class="side-top"><b>Alertas, detalle y alternativas</b><button data-act="side" aria-label="Cerrar">×</button></div><div class="card"><h3>Alertas (${gr.length} ${gr.length === 1 ? 'causa' : 'causas'})</h3>${gr.length ? gr.map((g) => `<div class="alert ${g.tipo === 'sinritmo' ? 'warn' : ''}" data-alert="${g.indice}" tabindex="0"><b>▲ ${esc(g.titulo)}</b>${g.tipo === 'carga' ? `<br>${g.productos.length ? esc(g.productos.join(', ')) + ' · ' : ''}${N(g.unidades)} sin cubrir · ${H1(g.horas)} h sobre la capacidad<br><span class="small muted">${esc(rangoDias(g))}</span> <button data-alt-ir="${esc(g.familia)}">Ver alternativas</button>` : ''}</div>`).join('') : '<span class="ok">✓ Todo cabe esta semana.</span>'}</div>
       <div class="card" id="detalle-celda"><h3>Detalle de la celda</h3>${detail}</div>${changesCard()}
       ${altCard()}</div></div></div>`;
 }
@@ -727,11 +729,12 @@ function bind() {
       const familia = el.dataset.altIr; S.altFam = familia; S.alt = { key: altKey(familia), data: alternativas(cfg, S.week, { familia }) }; return render();
     }
     if ((el = g('[data-alert]'))) {
+      SIDE.on = true;
       const a = alertasSemana()[+el.dataset.alert];
       if (a) { const pid = a.prod || cfg.products.find((p) => p.linea === a.line)?.id || cfg.products[0].id; S.sel = { prod: pid, date: a.date }; }
       return render();
     }
-    if ((el = g('[data-cell]')) && !g('button,select,input')) { const [p, d] = el.dataset.cell.split('|'); S.sel = { prod: p, date: d }; render(); if (innerWidth < 1700) document.querySelector('#detalle-celda')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
+    if ((el = g('[data-cell]')) && !g('button,select,input')) { const [p, d] = el.dataset.cell.split('|'); S.sel = { prod: p, date: d }; if (S.tab === 'cap') { SIDE.on = true; CAJON.on = false; } return render(); }
     if ((el = g('[data-restore]'))) return restoreVersion(+el.dataset.restore);
     if ((el = g('[data-conf100]'))) { if (sinPermiso('confirmar')) return; try { registrarConf(el.dataset.conf100); } catch (err) { return toast(err.message); } return render(); }
     if ((el = g('[data-confotra]'))) return sinPermiso('confirmar') ? undefined : modalConfOtra(el.dataset.confotra);
@@ -1075,6 +1078,7 @@ function act(a) {
     case 'prev-off': S.prev = null; return render();
     case 'prev-load': { if (blocked()) return; S.ops.push(...S.prev.ops); S.redo = []; S.prev = null; toast('Alternativa en el borrador. Revisa el efecto y aplica con causa.'); return render(); }
     case 'alt-find': {
+      SIDE.on = true;
       const fam = $('[data-alt-fam]')?.value;
       const data = alternativas(cfg, S.week, { familia: fam });
       S.altFam = data.familia; S.alt = { key: altKey(data.familia), data }; return render();
@@ -1104,7 +1108,8 @@ function act(a) {
       S.scenarios.push({ name, ops: JSON.parse(JSON.stringify(S.ops)), week: S.week }); toast('Escenario guardado'); });
     case 'scen-open': return modalEscenarios();
     case 'f2': F2.on = !F2.on; if (!F2.on) { F2.capacidad = 'nominal'; CAJON.on = false; } return render();
-    case 'cajon': CAJON.on = !CAJON.on; return render();
+    case 'cajon': CAJON.on = !CAJON.on; if (CAJON.on) SIDE.on = false; return render();
+    case 'side': SIDE.on = !SIDE.on; if (SIDE.on) CAJON.on = false; return render();
     case 'cajon-cerrar': CAJON.on = false; return render();
     case 'cajon-borrador': { if (blocked()) return; const o = cajonOps(); if (!o) return; S.ops.push(...JSON.parse(JSON.stringify(o))); S.redo = []; CAJON.on = false; toast('Festivo cargado en el borrador. Revisa el efecto y aplica con causa.'); return render(); }
     case 'pesos-ia': return modalPesosAprendidos();

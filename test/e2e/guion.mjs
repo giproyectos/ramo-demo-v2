@@ -29,7 +29,7 @@ const URL0 = `http://127.0.0.1:${srv.address().port}/`;
 let fallos = 0;
 const ok = (c, m) => { console.log(c ? 'OK  ' : 'FALLA', m); if (!c) fallos++; };
 const b = await chromium.launch();
-const pg = await (await b.newContext({ viewport: { width: 1500, height: 1000 }, acceptDownloads: true })).newPage();
+const pg = await (await b.newContext({ viewport: { width: 1800, height: 1000 }, acceptDownloads: true })).newPage();
 const errs = [];
 pg.on('pageerror', (e) => errs.push(e.message));
 pg.on('console', (m) => m.type() === 'error' && !m.location().url.endsWith('/api/salud') && errs.push(m.text() + ' ' + (m.location().url || '')));

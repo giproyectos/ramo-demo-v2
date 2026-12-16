@@ -101,7 +101,17 @@ try {
   await pg.click('[data-tab="cap"]'); await pg.waitForTimeout(600);
   const m = await pg.evaluate(() => { const e = document.querySelector('.card.scroll'); const ths = [...e.querySelectorAll('thead th')].map((x) => x.innerText.trim()); return { cw: e.clientWidth, sw: e.scrollWidth, ths }; });
   ok(m.sw <= m.cw + 1 && /^D\b/.test(m.ths[7] || '') && /SEMANA/i.test(m.ths[8] || ''), `1.280 px: siete días y columna «Semana» completos (${m.cw}/${m.sw})`);
-  ok((await pg.locator('.layout .side').boundingBox()).y > (await pg.locator('.layout .card.scroll').boundingBox()).y, '1.280 px: el panel de alertas queda debajo de la tabla');
+  // Panel lateral como cajón: oculto hasta elegir una celda; se abre solo y se cierra con la «×».
+  await pg.reload(); await pg.waitForSelector('.banner'); await pg.click('[data-tab="cap"]');
+  const fuera = async () => (await pg.locator('.layout-cap .side').boundingBox()).x >= 1279;
+  ok(await fuera(), '1.280 px: el panel lateral está oculto y la tabla ocupa todo el ancho');
+  await pg.locator('[data-cell]').first().click();
+  await pg.waitForTimeout(400);
+  ok(!(await fuera()) && /Detalle de la celda/i.test(await pg.locator('.layout-cap .side').innerText()), '1.280 px: al elegir una celda el panel se abre solo con el detalle');
+  await pg.click('.side-top [data-act="side"]'); await pg.waitForTimeout(400);
+  ok(await fuera(), '1.280 px: la «×» cierra el panel');
+  await pg.click('.side-asa'); await pg.waitForTimeout(400);
+  ok(!(await fuera()), '1.280 px: la pestaña del borde abre el panel');
   await entrar('?interno=1&demo=guion');
   ok(await pg.locator('[data-tab="preg"]').count() === 1 && await pg.locator('[data-tab="plantas"]').count() === 1, 'Interno: con ?interno=1 vuelven las dos pestañas');
 } catch (e) { fallos++; console.error('Excepción:', e.message.split('\n').slice(0, 14).join(' | ')); }
