@@ -240,7 +240,7 @@ try {
   ok((await pg.locator('[data-act="resumen"]').isEnabled()) && (await pg.locator('[data-act="export-plan"]').count() + await pg.locator('.oficial-aviso [data-act="nueva-version"]').count()) >= 1, 'S2: siguen activos los botones de solo lectura');
   // Pulido 3: página «Por confirmar con Ramo»
   await pg.click('[data-tab="preg"]');
-  ok((await pg.locator('table.preg tbody tr').count()) === 16 && (await pg.locator('.oficial-aviso').count()) === 0, 'P3: la página lista D1–D16');
+  ok((await pg.locator('table.preg tbody tr').count()) === 19 && (await pg.locator('.oficial-aviso').count()) === 0, 'P3: la página lista D1–D19');
   await pg.fill('[data-preg="D8|texto"]', 'Pesos reales: 4, 15, 1, 1'); await pg.fill('[data-preg="D8|quien"]', 'Miguel');
   await pg.reload(); await pg.waitForSelector('.banner'); await pg.click('[data-tab="preg"]');
   ok((await pg.inputValue('[data-preg="D8|quien"]')) === 'Miguel', 'P3: la respuesta y quién respondió se guardan al recargar');

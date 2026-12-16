@@ -234,3 +234,13 @@ Solo cambian textos (nombres, formatos, familias, líneas, plantas y cuadrillas)
 - **Riel:** el cuadro de la IA es del alto de su contenido (apagada muestra una línea de ayuda en vez de espacio vacío) y el interruptor es más grande.
 - **Panel lateral:** se abre solo cuando aparece una alerta nueva en la semana; la tabla deja 56 px a la derecha para la pestaña. Relleno inferior de 128 px: la barra de borrador no tapa la última fila a 800 y 900 px de alto.
 - **Lunes de Chocoramo:** lleva «Supuesto» en Datos de entrada y la pregunta D16 en la lista interna.
+
+## Ronda 4 (observaciones de Fabio, 11 y 13 de noviembre)
+
+- **Línea «Entra / Sale»** bajo el título de Plan y de Capacidad, con una frase de qué hace la herramienta. Las siglas llevan su explicación al pasar el cursor (`abbr`). Es la única excepción a «sin siglas» y viene pedida en el md de la ronda.
+- **Leyendas:** «Carga del día» (horas pedidas ÷ horas disponibles, con las horas de ese día), «saldo» (rojo si es negativo, ámbar si queda bajo el stock objetivo) y «Costo N puntos» (puntos, no pesos). El detalle de la celda trae la carga con su explicación.
+- **Casilla de órdenes en curso:** muestra las dos opciones y el ejemplo 1.000 − 100 − 200 = 700. El valor por defecto no cambia (sin marcar). Respuesta de Fabio pendiente: D17.
+- **Selector de unidad** (comerciales / producción en tajadas) en Plan y en Capacidad: solo multiplica por el factor de cada producto al mostrar; el cálculo del motor no se toca. Una nota bajo la tabla dice en qué unidad está cada cifra. No cubre los paneles de detalle ni las alertas, que siguen en unidades comerciales.
+- **Capacidad simplificada (solo presentación):** abre en Capacidad; a la vista quedan el titular, la tabla con turnos y carga, y la barra de borrador. Semana anterior/siguiente y «Parada o festivo» se quedaron fuera de «Más ▾» porque son lo que se usa en la demo; secuencia, resumen para la reunión, unidad, exportar, cargar y la tira de semanas pasaron a «Más ▾». Con `?interno=1` la pantalla sigue completa.
+- **Preguntas nuevas D17–D19** (órdenes en curso, flujos por canal, alcance del piloto). No se construyó nada que dependa de ellas.
+- **Pruebas:** `test/fabio.test.js` fija los cinco ejemplos de Fabio; `engine.js` no cambió.

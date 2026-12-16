@@ -32,7 +32,7 @@ const errs = [];
 pg.on('pageerror', (e) => errs.push(e.message));
 pg.on('console', (m) => m.type() === 'error' && !m.location().url.endsWith('/api/salud') && errs.push(m.text() + ' ' + (m.location().url || '')));
 
-const entrar = async (q) => { await pg.goto(URL0 + q); await pg.waitForSelector('.banner'); if (await pg.locator('#f-autor').count()) { await pg.fill('#f-autor', 'Ana Prueba'); await pg.click('#m-ok'); } };
+const entrar = async (q, tab = 'plan') => { await pg.goto(URL0 + q); await pg.waitForSelector('.banner'); if (await pg.locator('#f-autor').count()) { await pg.fill('#f-autor', 'Ana Prueba'); await pg.click('#m-ok'); } if (tab) await pg.click(`[data-tab="${tab}"]`); };
 const borr = async () => { if (await pg.locator('.cajon').count()) await pg.click('[data-act="cajon-cerrar"]'); const asa = pg.locator('.side-asa'); if (await asa.isVisible() && await asa.getAttribute('aria-expanded') === 'false') await asa.click(); await pg.waitForTimeout(250); await pg.click('[data-side-tab="borrador"]'); return pg.locator('.side .card:has(h3:text-is("Cambios en borrador"))'); };
 const txt = () => pg.locator('body').innerText();
 try {
@@ -87,7 +87,7 @@ try {
   await pg.click('[data-act="cajon-cerrar"]');
   const abrirAlt = async () => { const asa = pg.locator('.side-asa'); if (await asa.getAttribute('aria-expanded') === 'false') await asa.click(); await pg.click('[data-side-tab="alt"]'); await pg.selectOption('[data-alt-fam]', 'Bloques y tortas'); await pg.click('[data-act="alt-find"]'); await pg.waitForTimeout(400); return pg.locator('.side').innerText(); };
   let ta = await abrirAlt();
-  const costos = [...ta.matchAll(/Costo ([\d.,]+) \(peso (\w+)\)/g)];
+  const costos = [...ta.matchAll(/Costo ([\d.,]+) puntos \(peso (\w+)\)/g)];
   ok(costos.length >= 3 && costos.every((m) => m[2] === 'aprendido') && costos.map((m) => +m[1].replace(/\./g, '').replace(',', '.')).every((v, k, a) => !k || a[k - 1] <= v), 'Alternativas: salen por costo, de menor a mayor, y dicen «peso aprendido»');
   ok(/Con tus pesos habituales sigue en el puesto/.test(ta), 'Alternativas: con los pesos aprendidos en uso dice «sigue en el puesto N»');
   await pg.click('[data-act="side"]').catch(() => {});
@@ -141,6 +141,26 @@ try {
   ok(await fuera(), '1.280 px: la «×» cierra el panel');
   await pg.click('.side-asa'); await pg.waitForTimeout(400);
   ok(!(await fuera()), '1.280 px: la pestaña del borde abre el panel');
+  // Ronda 4 (observaciones de Fabio)
+  await entrar('?demo=guion', null); await pg.setViewportSize({ width: 1440, height: 900 });
+  ok(await pg.locator('[data-tab="cap"].on').count() === 1, 'Ronda 4: la presentación abre en Capacidad y programación');
+  ok(/Entra: necesidad que resulta del DRP · Sale: MPS ajustado, hacia el MRP/.test(await pg.locator('.proceso').innerText()) && /Decide cuánto producir/.test(await pg.locator('.proceso').innerText()), 'Ronda 4: línea «Entra / Sale» en Capacidad');
+  ok(await pg.locator('.bar-simple .strip, .bar-simple select[data-seq]').count() === 0 || !(await pg.locator('.bar-simple > .strip').count()), 'Ronda 4: la barra de Capacidad queda simple (secuencia, semanas y unidad van en «Más»)');
+  ok(await pg.locator('.strip').first().isHidden(), 'Ronda 4: las semanas están dentro de «Más ▾»');
+  const ct = await pg.locator('table.grid .chip[title^="Horas pedidas"]').first().getAttribute('title');
+  ok(/Horas pedidas ÷ horas disponibles de la línea ese día \(\d+,\d h de \d+,\d h\)/.test(ct), 'Ronda 4: «Carga del día» explica el porcentaje con las horas: ' + ct);
+  ok(await pg.locator('table.grid small[title^="Lo que queda en inventario"]').count() > 0, 'Ronda 4: el saldo tiene su explicación');
+  const antes = await pg.locator('table.grid tbody tr:has-text("x5")').first().innerText();
+  await pg.click('details.mas>summary'); await pg.selectOption('[data-unidad]', 'prod'); await pg.waitForTimeout(300);
+  const despues = await pg.locator('table.grid tbody tr:has-text("x5")').first().innerText();
+  ok(antes !== despues && /tajadas/.test(await pg.locator('.unidad-nota').innerText()), 'Ronda 4: el selector de unidad cambia lo que se ve y lo dice en pantalla');
+  await pg.click('[data-tab="plan"]');
+  ok(/Entra: necesidad/.test(await pg.locator('.proceso').innerText()) && await pg.locator('[data-unidad]').count() === 1 && await pg.locator('[data-unidad]').inputValue() === 'prod', 'Ronda 4: Plan muestra la línea «Entra / Sale» y el selector conserva la unidad');
+  await pg.selectOption('[data-unidad]', 'com');
+  await pg.click('[data-tab="conf"]');
+  const cf = await txt();
+  ok(/Sin marcar.*opción actual.*El plan las resta/i.test(cf) && /Marcada.*El plan no las resta otra vez/i.test(cf) && /1\.000 − 100 − 200/.test(cf) && await pg.locator('[data-netted]').isChecked() === false, 'Ronda 4: la casilla de órdenes en curso muestra las dos opciones, el ejemplo y sigue sin marcar');
+  ok(!/por confirmar/i.test(cf), 'Ronda 4: Configuración sigue sin «por confirmar» en presentación');
   await entrar('?interno=1&demo=guion');
   ok(await pg.locator('[data-tab="preg"]').count() === 1 && await pg.locator('[data-tab="plantas"]').count() === 1, 'Interno: con ?interno=1 vuelven las dos pestañas');
   await pg.click('[data-tab="conf"]');

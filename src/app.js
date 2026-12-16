@@ -53,6 +53,14 @@ const guardarPreg = () => { try { localStorage.setItem(PREG_KEY, JSON.stringify(
 // Con «?interno=1» en la dirección todo vuelve; el código sigue intacto.
 const MODO_PRESENTACION = !new URLSearchParams(location.search).has('interno');
 const TABS_INTERNAS = ['plantas', 'preg'];
+if (MODO_PRESENTACION) S.tab = 'cap'; // la presentación abre en Capacidad y programación (ronda 4, 1.5)
+// Unidad en que se muestran las cifras de Plan y Capacidad. Solo cambia lo que se ve: el cálculo siempre es en unidades comerciales.
+const UNIDAD = { prod: false };
+const uf = (p) => (UNIDAD.prod ? p.factor : 1);
+const abbr = (sigla, texto) => `<abbr title="${texto}" tabindex="0">${sigla}</abbr>`;
+const lineaProceso = () => `<p class="proceso"><b>Decide cuánto producir y comprueba que quepa en las líneas.</b> Entra: necesidad que resulta del ${abbr('DRP', 'Planeación de la distribución: calcula cuánto debe llegar a cada centro de distribución')} · Sale: ${abbr('MPS', 'Plan maestro de producción: cuánto producir de cada producto y cuándo')} ajustado, hacia el ${abbr('MRP', 'Planeación de materiales: de ese plan sale lo que hay que comprar y programar')}.</p>`;
+const notaUnidad = () => `<p class="unidad-nota small muted">${UNIDAD.prod ? 'Cifras en unidades de producción (tajadas): Chocoramo x5 se muestra ×5.' : 'Cifras en unidades comerciales: Chocoramo x5 son paquetes de 5 tajadas; las demás, unidades o kg.'}</p>`;
+const selUnidad = () => `<label class="sel-unidad">Ver en <select data-unidad><option value="com" ${UNIDAD.prod ? '' : 'selected'}>unidades comerciales</option><option value="prod" ${UNIDAD.prod ? 'selected' : ''}>unidades de producción (tajadas)</option></select></label>`;
 const supuesto = (cod, tipo = 'Supuesto') => MODO_PRESENTACION ? `<span class="supuesto">${tipo}</span>` : `<span class="supuesto" title="Pregunta ${cod} en «Por confirmar con Ramo»">${tipo} · ${cod}</span>`;
 // Guarda en este navegador para que recargar la página no pierda el trabajo. Lo que no cabe o no se puede guardar solo avisa.
 function save() {
@@ -123,7 +131,7 @@ const ed = (k) => (cfg.editados?.[k] ? ` class="editado" title="Editado a mano; 
 function toast(m) { const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => (t.hidden = true), 2600); }
 const LOCK_MSG = 'Semana oficial: solo lectura. Crea una nueva versión para cambiarla.';
 // Con la semana oficial nada se escribe: los campos se deshabilitan y un texto fijo explica por qué.
-const SIEMPRE_ACTIVOS = '[data-f2-serv],[data-f2-cap],[data-fam],[data-flujo],[data-seq],[data-confirmante],[data-tab]';
+const SIEMPRE_ACTIVOS = '[data-f2-serv],[data-f2-cap],[data-fam],[data-unidad],[data-flujo],[data-seq],[data-confirmante],[data-tab]';
 function bloquearCampos() {
   document.querySelectorAll('#app .layout input,#app .layout select,#app .layout textarea,#app .plan input,#app .plan select,#app table input,#app table select,#app .side input,#app .side select,#app .side textarea,#app [data-cfg],#app [data-netted]').forEach((el) => {
     if (el.matches(SIEMPRE_ACTIVOS)) return;
@@ -147,7 +155,7 @@ function pushOp(op) {
 // ---------------- Vista general ----------------
 let animarEntrada = null, animarFin = 0;
 function render() {
-  if (MODO_PRESENTACION && TABS_INTERNAS.includes(S.tab)) S.tab = 'plan';
+  if (MODO_PRESENTACION && TABS_INTERNAS.includes(S.tab)) S.tab = 'cap';
   recalc();
   const guardado = [...document.querySelectorAll('#app .scroll')].map((e) => [e.scrollLeft, e.scrollTop]), ventana = [window.scrollX, window.scrollY];
   const sm = weekSummary(res, S.week);
@@ -173,7 +181,7 @@ function render() {
     </div>
   </div>
   ${locked() && S.tab !== 'plantas' && S.tab !== 'preg' ? avisoOficial() : ''}
-  ${S.tab === 'plan' || S.tab === 'cap' ? titular() : ''}
+  ${S.tab === 'plan' || S.tab === 'cap' ? lineaProceso() + titular() : ''}
   ${S.tab === 'plan' ? planView() : S.tab === 'cap' ? capView(sm) : S.tab === 'datos' ? datosView() : S.tab === 'plantas' ? plantasView() : S.tab === 'preg' ? pregView() : confView()}
   ${S.tab !== 'conf' && S.tab !== 'plantas' && S.tab !== 'preg' && (puedeCap('plan') || puedeCap('datos')) ? draftBar() : ''}
   ${F2.on && CAJON.on ? cajonHtml() : ''}`;
@@ -221,12 +229,14 @@ function draftBar() {
     <button data-act="discard">Descartar</button><button class="primary" data-act="apply">Aplicar</button></div>`;
 }
 
+const TXT_CARGA = (x) => `Horas pedidas ÷ horas disponibles de la línea ese día (${H1(x.req)} h de ${H1(x.avail)} h)`;
+const TXT_SALDO = 'Lo que queda en inventario al final del día; rojo si es negativo (no cabe todo), ámbar si queda por debajo del stock objetivo';
 const loadChip = (x) => {
   if (!x.hasRuns) return '<span class="muted">—</span>';
   if (x.noRate && x.req === 0) return '<span class="chip sinritmo">sin ritmo</span>';
   if (x.avail === 0) return '<span class="chip rojo">cerrado</span>';
   const pct = Math.round(x.load * 100);
-  return `<span class="chip ${x.load > 1 + 1e-9 ? 'rojo' : 'verde'}">${pct} %</span>`;
+  return `<span class="chip ${x.load > 1 + 1e-9 ? 'rojo' : 'verde'}" title="${TXT_CARGA(x)}" tabindex="0">${pct} %</span>`;
 };
 
 // ---------------- Plan de producción ----------------
@@ -244,15 +254,15 @@ function planView() {
   for (const p of prods) {
     if (p.familia !== lastFam) { lastFam = p.familia; rows += `<tr class="fam"><td colspan="${W.length + 1}">${esc(p.familia)}</td></tr>`; }
     const open = S.expanded.has(p.id);
-    const ag = W.map((w) => weekAgg(p.id, w));
+    const ag = W.map((w) => weekAgg(p.id, w)), fx = uf(p);
     rows += `<tr><td><button class="link" data-exp="${p.id}">${open ? '▾' : '▸'}</button> <b>${esc(p.nombre)}</b> <span class="muted small">A producir</span></td>` +
       ag.map((a, w) => {
         const sel = S.selPlan && S.selPlan.prod === p.id && S.selPlan.week === w;
         const st = a.noRate ? 'sinritmo' : a.unmet > 0 ? 'rojo' : 'verde';
-        return `<td class="pc ${w === 0 ? 'cur' : ''} ${sel ? 'sel' : ''}" data-pc="${p.id}|${w}" tabindex="0" role="gridcell" aria-label="${esc(p.nombre)}, semana ${w + 1}: ${N(a.planned)} a producir${a.unmet ? ', ' + N(a.unmet) + ' sin cubrir' : ', cabe'}"><b title="${N(a.planned)}">${abr(a.planned)}</b>${a.adj ? '<span class="dot" title="Con ajustes"></span>' : ''}<br><span class="chip ${st}${st === 'rojo' ? ' sev' + Math.max(1, sev(a.planned ? a.unmet / a.planned : 1)) : ''}" title="${N(a.unmet)} sin cubrir">${a.noRate ? 'sin ritmo' : a.unmet > 0 ? '✗ ' + abr(a.unmet) + ' sin cubrir' : '✓ cabe'}</span></td>`;
+        return `<td class="pc ${w === 0 ? 'cur' : ''} ${sel ? 'sel' : ''}" data-pc="${p.id}|${w}" tabindex="0" role="gridcell" aria-label="${esc(p.nombre)}, semana ${w + 1}: ${N(a.planned * fx)} a producir${a.unmet ? ', ' + N(a.unmet * fx) + ' sin cubrir' : ', cabe'}"><b title="${N(a.planned * fx)}">${abr(a.planned * fx)}</b>${a.adj ? '<span class="dot" title="Con ajustes"></span>' : ''}<br><span class="chip ${st}${st === 'rojo' ? ' sev' + Math.max(1, sev(a.planned ? a.unmet / a.planned : 1)) : ''}" title="${N(a.unmet * fx)} sin cubrir">${a.noRate ? 'sin ritmo' : a.unmet > 0 ? '✗ ' + abr(a.unmet * fx) + ' sin cubrir' : '✓ cabe'}</span></td>`;
       }).join('') + '</tr>';
     if (open) {
-      const line = (lab, f, sign = '') => `<tr class="sub"><td>&nbsp;&nbsp;&nbsp;${lab}</td>${ag.map((a, w) => `<td class="${w === 0 ? 'cur' : ''}">${sign}${N(f(a))}</td>`).join('')}</tr>`;
+      const line = (lab, f, sign = '') => `<tr class="sub"><td>&nbsp;&nbsp;&nbsp;${lab}</td>${ag.map((a, w) => `<td class="${w === 0 ? 'cur' : ''}">${sign}${N(f(a) * fx)}</td>`).join('')}</tr>`;
       rows += line('Necesidad', (a) => a.need) + line('− Inventario al inicio', (a) => a.inv) + line('− Órdenes en curso', (a) => a.orders) +
         line('+ Stock objetivo', (a) => a.so) + line('± Ajustes', (a) => a.adj) + line('Producción final (lo que cabe)', (a) => a.eff);
     }
@@ -264,14 +274,14 @@ function planView() {
       <div class="estado"><span class="on" tabindex="0" title="${esc(ESTADOS.map((e, i) => `${i === S.estado ? '▶ ' : ''}${e}: ${EFECTO_ESTADO[i]}`).join('\n'))}">Estado: ${ESTADOS[S.estado]} ⓘ</span>
         <button data-act="estado" ${S.estado >= 3 ? 'disabled' : ''}>${S.estado >= 3 ? 'Oficial' : S.estado === 1 ? 'Revisar ajustes de Distribución' : 'Pasar a «' + ESTADOS[S.estado + 1] + '»'}</button>
         ${S.estado === 1 || S.estado === 2 ? '<button data-act="estado-atras" title="Devolver el plan al estado anterior, dejando la causa en el historial">‹ Devolver</button>' : ''}</div>
-      <span class="sp"></span>
+      ${selUnidad()}<span class="sp"></span>
       <button data-act="versiones">Versiones oficiales (${S.oficiales.length})</button><button data-act="load">Cargar archivo</button><button data-act="export-plan">Exportar plan</button></div>
     <div class="layout"><div class="card scroll plan"><table><thead><tr><th>Producto · cantidad a producir</th>${W.map((w) => {
       const s = resumenSem(w);
       return `<th class="${w === 0 ? 'cur' : ''}" style="text-align:center">S${w + 1}<br><small class="muted">${dshort(addDays(cfg.startDate, w * 7))}${w === 0 ? ' · actual' : ''}</small><br><button class="link small" data-gocap="${w}">${s.estado === 'nocabe' ? '<span class="chip rojo">✗ no cabe</span>' : s.estado === 'sinmargen' ? '<span class="chip margen">~ sin margen</span>' : s.estado === 'sincalcular' ? '<span class="chip sinritmo">? sin calcular</span>' : '<span class="chip verde">✓ cabe</span>'}</button></th>`;
     }).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
     <div class="side">${sel || `<div class="card"><h3>Detalle</h3><p class="muted">Haz clic en una cantidad para ver de dónde sale, ajustarla o cambiar el stock objetivo.</p></div>`}
-    ${changesCard()}</div></div>`;
+    ${changesCard()}</div></div>${notaUnidad()}`;
 }
 function planDetail({ prod: pid, week: w }) {
   const p = prod(pid), a = weekAgg(pid, w);
@@ -369,36 +379,45 @@ function capView(sm) {
     }).join('')}<td>Semana</td></tr>`;
     for (const p of ps) {
       let tot = 0, endSaldo = 0, unmet = 0;
+      const f = uf(p);
       const tds = days.map((d, i) => {
         const r = res.rows[p.id][a + i]; tot += r.effective; endSaldo = r.saldo; unmet += r.sinCubrir;
         const sel = S.sel && S.sel.prod === p.id && S.sel.date === d;
         const ld = res.lineDay[lid][a + i];
-        const salChip = r.status === 'verde' ? '' : `<div class="saldo ${r.status}">saldo ${NA(r.saldo)}</div>`;
+        const salChip = r.status === 'verde' ? '' : `<div class="saldo ${r.status}" title="${TXT_SALDO}">saldo ${NA(r.saldo * f)}</div>`;
         let inner;
         if (r.run) {
-          inner = `<div class="cell run ${r.sinRitmo ? 'sinritmo' : ld.req > ld.avail + 1e-9 ? 'over sev' + sev(ld.avail ? ld.req / ld.avail - 1 : 1) : ''}" draggable="true" data-drag="${p.id}|${d}" role="button" tabindex="0" aria-label="${esc(p.nombre)}, ${DIAS_LARGO[wd(d)]} ${dshort(d)}: ${N(r.planned)} a producir${r.sinCubrir ? ', ' + N(r.sinCubrir) + ' sin cubrir' : ''}">
-            <b title="${N(r.planned)}">${abr(r.planned)}</b><small>${r.sinRitmo ? 'sin ritmo' : H1(r.horas) + ' h'}</small>${r.sinCubrir ? `<div class="small" style="color:var(--bad)">cabe ${NA(r.effective)}</div>` : ''}${salChip}</div>`;
+          inner = `<div class="cell run ${r.sinRitmo ? 'sinritmo' : ld.req > ld.avail + 1e-9 ? 'over sev' + sev(ld.avail ? ld.req / ld.avail - 1 : 1) : ''}" draggable="true" data-drag="${p.id}|${d}" role="button" tabindex="0" aria-label="${esc(p.nombre)}, ${DIAS_LARGO[wd(d)]} ${dshort(d)}: ${N(r.planned * f)} a producir${r.sinCubrir ? ', ' + N(r.sinCubrir * f) + ' sin cubrir' : ''}">
+            <b title="${N(r.planned * f)}">${abr(r.planned * f)}</b><small>${r.sinRitmo ? 'sin ritmo' : H1(r.horas) + ' h'}</small>${r.sinCubrir ? `<div class="small" style="color:var(--bad)">cabe ${NA(r.effective * f)}</div>` : ''}${salChip}</div>`;
         } else if (ld.avail === 0) inner = `<div class="cell closed">cerrado${salChip}</div>`;
         else inner = `<div class="cell off">${salChip}</div>`;
         return `<td class="${sel ? 'sel' : ''}" data-cell="${p.id}|${d}">${inner}</td>`;
       }).join('');
-      body += `<tr><td>&nbsp;&nbsp;${esc(p.formato)}${p.dias.length ? '' : ''}</td>${tds}<td><b title="${N(tot)}">${abr(tot)}</b><br><small class="muted">saldo ${NA(endSaldo)}</small>${unmet ? `<br><span class="chip rojo" title="${N(unmet)}">✗ ${abr(unmet)} sin cubrir</span>` : ''}</td></tr>`;
+      body += `<tr><td>&nbsp;&nbsp;${esc(p.formato)}${p.dias.length ? '' : ''}</td>${tds}<td><b title="${N(tot * f)}">${abr(tot * f)}</b><br><small class="muted" title="${TXT_SALDO}">saldo ${NA(endSaldo * f)}</small>${unmet ? `<br><span class="chip rojo" title="${N(unmet * f)}">✗ ${abr(unmet * f)} sin cubrir</span>` : ''}</td></tr>`;
     }
-    body += `<tr><td class="muted">&nbsp;&nbsp;Carga del día</td>${days.map((d, i) => `<td>${loadChip(res.lineDay[lid][a + i])}</td>`).join('')}<td></td></tr>`;
+    body += `<tr><td class="muted" title="${TXT_CARGA({ req: 5.3, avail: 6.4 }).replace(/\(.*\)/, '(por ejemplo, 5,3 h de 6,4 h)')}">&nbsp;&nbsp;Carga del día ⓘ</td>${days.map((d, i) => `<td>${loadChip(res.lineDay[lid][a + i])}</td>`).join('')}<td></td></tr>`;
   }
   const al = alertasSemana(), gr = agruparAlertas(res, S.week, al);
   { const firma = S.week + ':' + gr.map((g) => g.indice).join(','); if (!gr.length) SIDE.firma = null; else if (SIDE.firma !== firma) { SIDE.firma = firma; SIDE.on = true; SIDE.tab = SIDE.tab || 'alertas'; } }
   const detail = S.sel ? cellDetail(S.sel) : '<p class="muted">Haz clic en una celda para ver cómo se calculó.</p>';
-  return `<div class="bar">
-      <button data-week="${Math.max(0, w - 1)}">‹</button><b>Semana ${w + 1} · del ${dshort(wStart())}</b><button data-week="${Math.min(cfg.nWeeks - 1, w + 1)}">›</button>
+  const stripHtml = `<div class="strip">${cfg.nWeeks} semanas: ${strip} <span style="margin-left:8px"><span class="chip verde">✓ Cabe</span> <span class="chip rojo">✗ No cabe</span> <span class="chip sinritmo">? Sin calcular</span> <span class="muted">(más oscuro = más grave)</span></span></div>`;
+  const semana = `<button data-week="${Math.max(0, w - 1)}">‹</button><b>Semana ${w + 1} · del ${dshort(wStart())}</b><button data-week="${Math.min(cfg.nWeeks - 1, w + 1)}">›</button>`;
+  const seqSel = `<label>Secuencia <select data-seq>${Object.keys(S.sequences).map((k) => `<option ${k === S.seqName ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select></label>`;
+  // En la presentación solo quedan a la vista el titular, la tabla y la barra de borrador; lo demás va bajo «Más ▾».
+  const barra = MODO_PRESENTACION
+    ? `<div class="bar bar-simple">${semana}<button class="primary" data-act="parada">Parada o festivo</button><span class="sp"></span>
+      <details class="mas"><summary>Más ▾</summary><div class="mas-ancho"><button data-act="resumen">Resumen para la reunión</button>${seqSel}${selUnidad()}<button data-act="seq-change">Cambiar secuencia</button><button data-act="seq-save">Guardar como secuencia</button><button data-act="export-plan">Exportar</button><button data-act="load">Cargar archivo</button><span class="muted small">Corte: ${dshort(cfg.corte)}</span>${stripHtml}</div></details></div>`
+    : `<div class="bar">
+      ${semana}
       <span class="muted small">Corte: ${dshort(cfg.corte)}</span>
-      <label>Secuencia <select data-seq>${Object.keys(S.sequences).map((k) => `<option ${k === S.seqName ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select></label>
+      ${seqSel}${selUnidad()}
       <button class="primary" data-act="parada">Parada o festivo</button>
       <span class="sp"></span><button class="primary" data-act="resumen">Resumen para la reunión</button>
       <details class="mas"><summary>Más ▾</summary><div><button data-act="seq-change">Cambiar secuencia</button><button data-act="seq-save">Guardar como secuencia</button><button data-act="export-plan">Exportar</button><button data-act="load">Cargar archivo</button></div></details></div>
-    <div class="strip">${cfg.nWeeks} semanas: ${strip} <span style="margin-left:8px"><span class="chip verde">✓ Cabe</span> <span class="chip rojo">✗ No cabe</span> <span class="chip sinritmo">? Sin calcular</span> <span class="muted">(más oscuro = más grave)</span></span></div>
+    ${stripHtml}`;
+  return `${barra}
     ${F2.on ? bandaCapacidad() : ''}
-    <div class="layout layout-cap"><div class="card scroll"><table class="grid"><thead><tr><th>Familia / producto</th>${days.map((d, i) => `<th class="dh" draggable="true" data-dh="${d}">${DIAS[i]}<small>${dshort(d)}</small></th>`).join('')}<th>Semana</th></tr></thead><tbody>${body}</tbody></table></div>
+    <div class="layout layout-cap"><div class="card scroll"><table class="grid"><thead><tr><th>Familia / producto</th>${days.map((d, i) => `<th class="dh" draggable="true" data-dh="${d}">${DIAS[i]}<small>${dshort(d)}</small></th>`).join('')}<th>Semana</th></tr></thead><tbody>${body}</tbody></table>${notaUnidad()}</div>
     <button class="side-asa${gr.length ? ' con-alertas' : ''}" data-act="side" aria-expanded="${SIDE.on}">${SIDE.on ? 'Cerrar panel ›' : `‹ ${gr.length ? `Alertas (${gr.length}) · ` : ''}Detalle y alternativas`}</button>
     <div class="side${SIDE.on ? ' abierto' : ''}"><div class="side-top"><b>Panel de la semana</b><button data-act="side" aria-label="Cerrar">×</button></div>
       ${(() => { const tab = SIDE.tab || (gr.length ? 'alertas' : 'detalle'); const T = [['alertas', `Alertas${gr.length ? ' (' + gr.length + ')' : ''}`], ['detalle', 'Detalle'], ['alt', 'Alternativas'], ['borrador', `Borrador${S.ops.length ? ' (' + S.ops.length + ')' : ''}`]];
@@ -580,12 +599,12 @@ function altCard() {
     return `<div class="alt2 ${a.resuelve ? 'ok' : 'parcial'}">
       <div class="alt2-top"><span class="alt2-letra">${'ABCDEFGH'[pos] || pos + 1}</span><div class="alt2-tit"><b>${esc(a.titulo)}</b><span class="small muted">${esc(a.detalle)}</span></div><span class="chip ${a.resuelve ? 'verde' : 'amarillo'}">${a.resuelve ? 'Lo resuelve' : 'Mejora'}</span></div>
       <div class="alt2-res small">Después: ${ef(a.despues)}<br>${sinC}</div>
-      <div class="alt2-meta small"><span class="chip sinritmo">${ALT_TIPOS[a.tipo]}</span>${a.requiereAprobacion ? '<span class="chip rojo">requiere aprobación</span>' : ''}<span class="muted">Costo ${N(a.costo.total)} (peso ${pesosAprendidosEnUso() ? 'aprendido' : 'supuesto'})</span></div>
+      <div class="alt2-meta small"><span class="chip sinritmo">${ALT_TIPOS[a.tipo]}</span>${a.requiereAprobacion ? '<span class="chip rojo">requiere aprobación</span>' : ''}<span class="muted" title="${N(a.costo.total)} puntos de costo, no pesos: sirven para comparar alternativas entre sí" tabindex="0">Costo ${N(a.costo.total)} puntos (peso ${pesosAprendidosEnUso() ? 'aprendido' : 'supuesto'})</span></div>
       ${(a.criterios || []).length ? `<div class="alt2-crit small muted">${a.criterios.map((c) => esc(c.nombre)).join(' · ')}</div>` : ''}
       ${rangoHabitual(hit.lista, i)}
-      <details class="small"><summary>Cómo se calculó el costo</summary>${H1(a.costo.extra)} h extra, ${H1(a.costo.sinCubrir)} h sobre la capacidad, ${a.costo.adelantado} días adelantados, ${a.costo.secuencia} cambio${a.costo.secuencia === 1 ? '' : 's'} de secuencia · ${a.ops.length} cambio${a.ops.length === 1 ? '' : 's'}. ${pesosAprendidosEnUso() ? 'Son los pesos aprendidos de las decisiones de ejemplo; se cambian en Configuración.' : 'Los pesos son supuestos y se editan en Configuración.'}</details>
+      <details class="small"><summary>Cómo se calculó el costo</summary>Son puntos de costo, no pesos: sirven para comparar las alternativas entre sí. ${H1(a.costo.extra)} h extra, ${H1(a.costo.sinCubrir)} h sobre la capacidad, ${a.costo.adelantado} días de inventario adelantado (producir antes de que haga falta), ${a.costo.secuencia} cambio${a.costo.secuencia === 1 ? '' : 's'} de secuencia · ${a.ops.length} cambio${a.ops.length === 1 ? '' : 's'}. ${pesosAprendidosEnUso() ? 'Son los pesos aprendidos de las decisiones de ejemplo; se cambian en Configuración.' : 'Los pesos son supuestos y se editan en Configuración.'}</details>
       <div class="alt2-acts"><button data-alt-view="${i}">Ver efecto</button><button class="primary" data-alt-try="${i}">Cargar como borrador</button></div></div>`; }).join('');
-  return `<div class="card"><h3>Alternativas del motor</h3><p class="small muted">Cálculo exacto del motor, no una predicción.</p>
+  return `<div class="card"><h3>Alternativas del motor</h3><p class="small muted">Cálculo exacto del motor, no una predicción. El costo está en puntos, no en pesos.</p>
     <div style="display:flex;gap:6px;margin-bottom:6px"><select data-alt-fam style="flex:1">${fams.map((f) => `<option ${f === fam ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select><button data-act="alt-find">${hit ? 'Recalcular' : 'Buscar alternativas'}</button></div>${body}</div>`;
 }
 
@@ -600,7 +619,7 @@ function cellDetail({ prod: pid, date }) {
       <span class="k">− Saldo antes</span><b>${N(r.saldoAntes)}</b><span class="k">− Órdenes en curso</span><b>${N(r.ordersSum)}</b><span class="k">± Ajuste</span><b>${N(r.adjust)}</b>
       <span class="k tot">A producir</span><b class="tot">${N(r.planned)}</b>
       <span class="k">Conversión</span><b>× ${p.factor} = ${N(r.planned * p.factor)} ${cfg.lines[p.linea].unidad}</b>
-      <span class="k">Horas pedidas</span><b>${r.sinRitmo ? 'sin ritmo' : H1(r.horas) + ' h'}</b><span class="k">Horas de la línea ese día</span><b>${H1(ld.req)} / ${H1(ld.avail)} h</b>
+      <span class="k">Horas pedidas</span><b>${r.sinRitmo ? 'sin ritmo' : H1(r.horas) + ' h'}</b><span class="k">Horas de la línea ese día</span><b>${H1(ld.req)} / ${H1(ld.avail)} h</b><span class="k" title="${TXT_CARGA(ld)}">Carga del día ⓘ</span><b title="${TXT_CARGA(ld)}">${ld.avail ? Math.round(ld.load * 100) + ' %' : 'cerrado'}</b>
       <span class="k tot">Cabe</span><b class="tot">${N(r.effective)}</b></div>
     <div style="margin-top:8px"><div class="small muted">Mover a otro día</div><div style="display:flex;gap:6px"><select data-mv-to>${dayOpts}</select><button data-act="mv">Mover</button></div>
     <div class="small muted" style="margin-top:6px">Cambiar la cantidad del día</div><div style="display:flex;gap:6px"><input type="number" data-qty value="${r.planned}" style="width:100px"><input data-qty-motivo placeholder="Motivo" style="flex:1"><button data-act="qty">Cambiar</button></div></div>`;
@@ -665,7 +684,10 @@ function confView() {
   <table><thead><tr><th>Fecha</th><th>Línea</th><th>Tipo</th><th>Horas</th><th>Nota</th></tr></thead><tbody>
   ${c.calendar.length ? c.calendar.map((e) => `<tr><td>${e.date}</td><td>${e.line === '*' ? 'todas' : esc(c.lines[e.line].nombre)}</td><td>${e.tipo}</td><td>${e.horas ?? 'día completo'}</td><td>${esc(e.nota || '')}</td></tr>`).join('') : '<tr><td colspan="5" class="muted">Sin festivos ni paradas registrados.</td></tr>'}</tbody></table>
   <h2>Reglas</h2>
-  <p><label><input type="checkbox" data-netted ${c.ordersNetted ? 'checked' : ''}> La necesidad que llega ya descuenta las órdenes en curso <span class="muted small">(si se marca, el plan no las vuelve a restar)</span></label></p>
+  <p><label><input type="checkbox" data-netted ${c.ordersNetted ? 'checked' : ''}> La necesidad que llega ya descuenta inventario y órdenes en curso</label></p>
+  <div class="ord-opc small"><div class="${c.ordersNetted ? '' : 'on'}"><b>Sin marcar</b> (opción actual): la necesidad que llega no descuenta las órdenes en curso. El plan las resta.</div>
+    <div class="${c.ordersNetted ? 'on' : ''}"><b>Marcada</b>: la necesidad que llega ya descuenta inventario y órdenes en curso (resultado del ${abbr('DRP', 'Planeación de la distribución')}). El plan no las resta otra vez.</div>
+    <div class="muted">Ejemplo: con necesidad 1.000, inventario 100 y órdenes 200, sin marcar se produce según 1.000 − 100 − 200; marcada, el 700 ya viene calculado. ${supuesto('D17')}</div></div>
   <table><thead><tr><th>Regla</th><th>Detalle</th></tr></thead><tbody>${(c.rules || []).map((r) => `<tr><td>${r.tipo === 'dia_no_permitido' ? 'Día no permitido' : 'No el mismo día'}</td><td>${r.tipo === 'dia_no_permitido' ? esc(c.products.find((p) => p.id === r.prod).nombre) + ' · ' + DIAS_LARGO[r.dia] : r.prods.map((id) => esc(c.products.find((p) => p.id === id).nombre)).join(' y ')}</td></tr>`).join('') || '<tr><td colspan="2" class="muted">Sin reglas.</td></tr>'}</tbody></table>
   <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap"><select data-rule-prod>${c.products.map((p) => `<option value="${p.id}">${esc(p.nombre)}</option>`).join('')}</select>
     <select data-rule-dia>${DIAS_LARGO.map((d, i) => `<option value="${i}">${d}</option>`).join('')}</select><button data-act="rule-dia">Prohibir ese día</button>
@@ -771,6 +793,7 @@ function bind() {
     if (e.target.matches?.('[data-f2-serv]')) { F2.servicio = +e.target.value || 90; return render(); }
     const t = e.target;
     if (t.matches('[data-fam]')) { S.familia = t.value; return render(); }
+    if (t.matches('[data-unidad]')) { UNIDAD.prod = t.value === 'prod'; return render(); }
     if (t.matches('[data-seq]')) {
       const name = t.value; S.seqName = name;
       return pushOp({ t: 'sequence', name, pattern: S.sequences[name], week: wStart() });
