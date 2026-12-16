@@ -34,7 +34,7 @@ test('A: la sugerencia de MaÃ­z Picante es siempre la misma y coincide con el cÃ
   const sigma = sigmaRobusta(err), consumo = H.demanda.picante.reduce((s, x) => s + x.real, 0) / 52 / 7;
   assert.ok(Math.abs(a.stockSeguridad - zDeServicio(0.9) * sigma) < 1e-9);
   assert.equal(a.dias, Math.round((a.stockSeguridad / consumo) * 10) / 10);
-  assert.equal(a.dias, 0.8);
+  assert.equal(a.dias, 3.2);
   assert.ok(a.cubre >= 0.85 && a.cubre <= 0.95);
 });
 test('A: con una serie conocida a mano el resultado coincide', () => {

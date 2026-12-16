@@ -9,7 +9,7 @@ import { leerNumero, validarValor, validarOp, plausibilidad } from './validacion
 import { hayServidor, llamar, guardarToken, hayToken } from './servidor.js';
 import { hojasPlan } from './exportar.js';
 import { historiaEjemplo } from './historia.js';
-import { sugerirCobertura, factoresEsperados, conCapacidadEsperada, avisosAjuste } from './modelos.js';
+import { sugerirCobertura, factoresEsperados, conCapacidadEsperada, avisosAjuste, aprenderPesos, costoConPesos, desviacionContraHistoria } from './modelos.js';
 import { PREGUNTAS, filasPreguntas, textoPreguntas } from './preguntas.js';
 import { crearOficial, siguienteNumero, compararVersiones, etiqueta, planMatriz, semanasRojas } from './versiones.js';
 import { planCerrado, listaPlantas, confirmar, alertasConfirmacion, filasPorPlanta, plantaDe, planeadoSemana } from './confirmacion.js';
@@ -88,6 +88,13 @@ let _hist = null;
 const HIST = () => (_hist ||= historiaEjemplo());
 const factoresF2 = () => factoresEsperados(HIST().lineas);
 const ETIQUETA_F2 = '<span class="etiqueta-f2">Calculado con el historial de ejemplo de las últimas semanas</span>';
+const CAJON = { on: false, q: 0, linea: 'bloques' };
+let _apr = null;
+const APR = () => (_apr ||= aprenderPesos(HIST().decisiones));
+const PESOS_NOMBRE = [['extra', 'Hora extra'], ['sinCubrir', 'Hora sobre la capacidad'], ['adelantado', 'Día de inventario adelantado'], ['secuencia', 'Cambio de secuencia']];
+const descAlt = (a) => `${fnum(a.extra)} h extra · ${fnum(a.sinCubrir)} h sobre la capacidad · ${fnum(a.adelantado)} días adelantados · ${fnum(a.secuencia)} cambio${a.secuencia === 1 ? '' : 's'} de secuencia`;
+const ETIQUETA_DEC = '<span class="etiqueta-f2">Calculado con decisiones de ejemplo</span>';
+const ETIQUETA_PLANTILLA = '<p class="small muted">Respuesta armada con plantillas; las cifras salen del motor.</p>';
 let res, resNom, cfg;
 function recalc() {
   cfg = draftCfg(); resNom = compute(cfg);
@@ -109,7 +116,7 @@ const NA = (n) => `<span title="${N(n)}">${abr(n)}</span>`;
 // Gravedad del exceso: 1 hasta 10 %, 2 de 10 a 50 %, 3 más de 50 %.
 const fnum = (n) => Number(n).toLocaleString('es-CO', { maximumFractionDigits: 2 });
 const sev = (exceso) => (exceso <= 1e-9 ? 0 : exceso <= 0.1 ? 1 : exceso <= 0.5 ? 2 : 3);
-const ed = (k) => (cfg.editados?.[k] ? ' class="editado" title="Editado a mano; se avisa si una carga lo va a pisar"' : '');
+const ed = (k) => (cfg.editados?.[k] ? ` class="editado" title="Editado a mano; se avisa si una carga lo va a pisar${cfg.motivos?.[k] ? ' · Motivo: ' + esc(cfg.motivos[k]) : ''}"` : '');
 
 function toast(m) { const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => (t.hidden = true), 2600); }
 const LOCK_MSG = 'Semana oficial: solo lectura. Crea una nueva versión para cambiarla.';
@@ -122,7 +129,7 @@ function bloquearCampos() {
   });
   document.querySelectorAll(`#app ${BOTONES_QUE_CAMBIAN.split(',').join(',#app ')}`).forEach((b) => { b.disabled = true; b.classList.add('bloqueado'); });
 }
-const BOTONES_QUE_CAMBIAN = '[data-turn],[data-orddel],[data-restore],[data-alt-view],[data-alt-try],[data-alt-ir],' + ['load', 'redo', 'undo', 'so-apply', 'seq-save', 'seq-change', 'scen-save', 'rule-mismo', 'rule-dia', 'prev-load', 'parada', 'ord-add', 'mv', 'qty', 'discard', 'apply', 'alt-find', 'adj-plan', 'costos-reset', 'f2-usar'].map((a) => `[data-act="${a}"]`).join(',');
+const BOTONES_QUE_CAMBIAN = '[data-turn],[data-orddel],[data-restore],[data-alt-view],[data-alt-try],[data-alt-ir],' + ['load', 'redo', 'undo', 'so-apply', 'seq-save', 'seq-change', 'scen-save', 'rule-mismo', 'rule-dia', 'prev-load', 'parada', 'ord-add', 'mv', 'qty', 'discard', 'apply', 'alt-find', 'adj-plan', 'costos-reset', 'f2-usar', 'pesos-ia', 'cajon-borrador'].map((a) => `[data-act="${a}"]`).join(',');
 function avisoOficial() {
   const n = verActual();
   return `<div class="oficial-aviso" role="status"><b>Semana oficial v${n} — solo lectura.</b> Crea una nueva versión para cambiarla. ${puedeCap('plan') ? '<button data-act="nueva-version">Crear nueva versión</button>' : ''}</div>`;
@@ -154,6 +161,7 @@ function render() {
     </div>
     <button data-act="roll" title="Cierra la semana 1 y abre una nueva al final del horizonte">Abrir semana siguiente ›</button>
     <button class="f2-switch" role="switch" aria-checked="${F2.on}" data-act="f2" title="Cobertura sugerida, capacidad esperada y aviso de ajustes. Se calculan aquí con un historial de ejemplo de las últimas semanas; nada cambia el plan sin pasar antes por el borrador."><span class="f2-knob"></span>Propuestas de la IA · con historial de ejemplo</button>
+    ${F2.on ? '<button class="f2-preg" data-act="cajon">Pregúntale al plan</button>' : ''}
     ${USO.modo === 'local' ? '<button class="reiniciar" data-act="reset" title="Borra el trabajo guardado en este navegador y vuelve a los datos de ejemplo">Reiniciar demo</button>' : ''}
     ${USO.modo === 'servidor' ? `<span class="meta">${esc(USO.usuario.nombre)} · ${ROLES[USO.usuario.rol]}${USO.usuario.planta ? ' · ' + esc(USO.usuario.planta) : ''}${puedeCap('plan') ? '' : puedeCap('datos') ? ' · solo datos de entrada' : puedeCap('confirmar') ? ' · confirma su planta' : ' · solo lectura'} <button data-act="salir">Salir</button></span>` : ''}
     <div class="tabs">
@@ -164,7 +172,8 @@ function render() {
   ${locked() && S.tab !== 'plantas' && S.tab !== 'preg' ? avisoOficial() : ''}
   ${S.tab === 'plan' || S.tab === 'cap' ? titular() : ''}
   ${S.tab === 'plan' ? planView() : S.tab === 'cap' ? capView(sm) : S.tab === 'datos' ? datosView() : S.tab === 'plantas' ? plantasView() : S.tab === 'preg' ? pregView() : confView()}
-  ${S.tab !== 'conf' && S.tab !== 'plantas' && S.tab !== 'preg' && (puedeCap('plan') || puedeCap('datos')) ? draftBar() : ''}`;
+  ${S.tab !== 'conf' && S.tab !== 'plantas' && S.tab !== 'preg' && (puedeCap('plan') || puedeCap('datos')) ? draftBar() : ''}
+  ${F2.on && CAJON.on ? cajonHtml() : ''}`;
   if (locked() && S.tab !== 'plantas' && S.tab !== 'preg') bloquearCampos();
   document.querySelectorAll('#app .scroll').forEach((e, i) => { if (guardado[i]) { e.scrollLeft = guardado[i][0]; e.scrollTop = guardado[i][1]; } });
   window.scrollTo(ventana[0], ventana[1]);
@@ -551,7 +560,7 @@ async function modalSap(id) {
 const altKey = (fam) => [S.week, fam, JSON.stringify(S.ops), S.history.length, cfg.startDate].join('|');
 function altCard() {
   const fams = familiasConRojo(res, S.week);
-  if (!fams.length) return '<div class="card"><h3>Alternativas</h3><span class="ok">No hay rojos esta semana: no hace falta buscar alternativas.</span></div>';
+  if (!fams.length) return '<div class="card"><h3>Alternativas del motor</h3><span class="ok">No hay rojos esta semana: no hace falta buscar alternativas.</span></div>';
   const fam = fams.includes(S.altFam) ? S.altFam : fams[0];
   const hit = S.alt && S.alt.key === altKey(fam) ? S.alt.data : null;
   const ef = (x) => `${x.redDays} día${x.redDays === 1 ? '' : 's'} en rojo, ${H1(x.over)} h sobre la capacidad${x.unmet ? `, ${N(x.unmet)} sin cubrir` : ''}`;
@@ -565,8 +574,9 @@ function altCard() {
       <div class="small">Después: ${ef(a.despues)}</div>
       ${a.quedan?.length ? `<div class="small"><b>Quedan sin cubrir:</b> ${a.quedan.map((x) => `${esc(x.nombre)} ${N(x.qty)} ${esc(x.unidad)}`).join(', ')}${a.trasladaA?.length ? `. <b>Ojo:</b> traslada el faltante a ${a.trasladaA.map(esc).join(', ')}` : ''}.</div>` : '<div class="small ok">No queda nada sin cubrir.</div>'}
       <div class="small muted">Costo con pesos supuestos: ${N(a.costo.total)} (${H1(a.costo.extra)} h extra, ${H1(a.costo.sinCubrir)} h sobre la capacidad, ${a.costo.adelantado} días adelantados, ${a.costo.secuencia} cambio${a.costo.secuencia === 1 ? '' : 's'} de secuencia · ${a.ops.length} cambio${a.ops.length === 1 ? '' : 's'}). Pesos supuestos: se editan en Configuración.</div>
+      ${rangoHabitual(hit.lista, i)}
       <button data-alt-view="${i}">Ver efecto</button> <button data-alt-try="${i}">Cargar como borrador</button></div>`).join('');
-  return `<div class="card"><h3>Alternativas</h3>
+  return `<div class="card"><h3>Alternativas del motor</h3><p class="small muted">Cálculo exacto del motor, no una predicción.</p>
     <div style="display:flex;gap:6px;margin-bottom:6px"><select data-alt-fam style="flex:1">${fams.map((f) => `<option ${f === fam ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select><button data-act="alt-find">${hit ? 'Recalcular' : 'Buscar alternativas'}</button></div>${body}</div>`;
 }
 
@@ -598,7 +608,7 @@ function datosView() {
   for (const p of cfg.products) {
     if (p.familia !== last) { last = p.familia; rows += `<tr class="fam"><td colspan="9">${esc(p.familia)}</td></tr>`; }
     const tot = days.reduce((s, _, i) => s + res.rows[p.id][a + i].need, 0);
-    rows += `<tr><td>${esc(p.nombre)} <span class="muted small">${esc(p.unidadCom || '')}</span></td>${days.map((d, i) => `<td><input type="text" inputmode="decimal" data-need="${p.id}|${d}"${ed(`need|${p.id}|${d}|${fl}`)} value="${fnum(res.rows[p.id][a + i].flows[fl])}"></td>`).join('')}<td><b>${N(tot)}</b></td></tr>`;
+    rows += `<tr><td>${esc(p.nombre)} <span class="muted small">${esc(p.unidadCom || '')}</span></td>${days.map((d, i) => `<td><input type="text" inputmode="decimal" data-need="${p.id}|${d}"${ed(`need|${p.id}|${d}|${fl}`)} value="${fnum(res.rows[p.id][a + i].flows[fl])}">${cfg.motivos?.[`need|${p.id}|${d}|${fl}`] ? `<div class="muted small mot-dato">Motivo: ${esc(cfg.motivos[`need|${p.id}|${d}|${fl}`])}</div>` : ''}</td>`).join('')}<td><b>${N(tot)}</b></td></tr>`;
   }
   const ords = cfg.products.flatMap((p) => (cfg.orders[p.id] || []).map((o) => ({ p, o }))).sort((x, y) => x.o.date.localeCompare(y.o.date));
   const last0 = addDays(cfg.startDate, cfg.nWeeks * 7 - 1);
@@ -655,6 +665,9 @@ function confView() {
   <p class="muted small">Pesos con los que se compara cada alternativa. Son supuestos para discutir con Producción, no costos reales de Ramo.</p>
   <div style="display:flex;gap:10px;flex-wrap:wrap">${[['extra', 'Hora extra'], ['sinCubrir', 'Hora sobre la capacidad'], ['adelantado', 'Día de inventario adelantado'], ['secuencia', 'Cambio de secuencia']].map(([k, n]) => `<label class="small">${n}<br><input type="number" step="any" min="0" data-costo="${k}" value="${costosDe(c)[k]}" style="width:110px"></label>`).join('')}
   <button data-act="costos-reset" style="align-self:flex-end">Valores por defecto</button></div>
+  ${F2.on ? pesosAprendidosHtml() : ''}
+  ${F2.on ? `<h2>Umbral para pedir motivo ${supuesto('D8')}</h2><p class="muted small">Con las propuestas de la IA encendidas, un cambio de necesidad que se aleje más de este porcentaje del promedio de las últimas 8 semanas pide un motivo.</p>
+  <label class="small">Umbral (%) <input type="number" min="1" max="500" step="1" data-umbral value="${umbralMotivo()}" style="width:80px"></label>` : ''}
   <h2>Versiones anteriores</h2>
   <p class="muted small">Cada carga de archivo y cada «Crear nueva versión» guardan lo que había antes. Restaurar deja la versión actual guardada en esta lista.</p>
   <table><thead><tr><th>Cuándo</th><th>Origen</th><th></th></tr></thead><tbody>${S.versions.map((v, i) => `<tr><td>${esc(v.when)}</td><td style="white-space:normal;text-align:left">${esc(v.source)}</td><td><button data-restore="${i}">Restaurar</button></td></tr>`).reverse().join('') || '<tr><td colspan="3" class="muted">Todavía no hay versiones guardadas.</td></tr>'}</tbody></table>
@@ -692,6 +705,8 @@ function bind() {
     if ((el = g('[data-f2-cap]'))) { F2.capacidad = el.dataset.f2Cap; return render(); }
     if ((el = g('[data-tab]'))) { S.tab = el.dataset.tab; if (S.tab === 'conf' && puedeCap('usuarios')) cargarUsuarios().then(render); return render(); }
     if ((el = g('[data-week]'))) { S.week = +el.dataset.week; S.sel = null; return render(); }
+    if ((el = g('[data-cajon-q]'))) { CAJON.q = +el.dataset.cajonQ; return render(); }
+    if ((el = g('[data-cajon-ir]'))) { S.week = +el.dataset.cajonIr; S.tab = 'cap'; CAJON.on = false; return render(); }
     if ((el = g('[data-gocap]'))) { S.week = +el.dataset.gocap; S.tab = 'cap'; return render(); }
     if ((el = g('[data-exp]'))) { const id = el.dataset.exp; S.expanded.has(id) ? S.expanded.delete(id) : S.expanded.add(id); return render(); }
     if ((el = g('[data-pc]'))) {
@@ -781,6 +796,13 @@ function bind() {
       S.history.unshift({ when: now(), who: autor(), what: `Configuración: ${what} de ${id} = ${val ?? 'sin ritmo'}`, causa: 'Configuración' });
       return render();
     }
+    if (t.matches('[data-umbral]')) {
+      if (blocked()) return render();
+      const val = leerNumero(t.value);
+      if (!(val >= 1 && val <= 500)) { toast('Escribe un porcentaje entre 1 y 500.'); return render(); }
+      S.cfg.umbralMotivo = val; S.history.unshift({ when: now(), who: autor(), what: `Umbral para pedir motivo = ${val} %`, causa: 'Configuración' }); return render();
+    }
+    if (t.matches('[data-cajon-linea]')) { CAJON.linea = t.value; return render(); }
     if (t.matches('[data-costo]')) {
       if (blocked()) return render();
       const k = t.dataset.costo, val = leerNumero(t.value), chk = validarValor('costo', val);
@@ -829,12 +851,29 @@ function bind() {
     }
   };
 }
+const umbralMotivo = () => (Number.isFinite(+cfg.umbralMotivo) && +cfg.umbralMotivo > 0 ? +cfg.umbralMotivo : 25);
 const now = () => new Date().toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short' });
 
 // Edición de datos de entrada: cada cambio entra al borrador con el valor anterior para poder explicarlo y deshacerlo.
 // Pide confirmación cuando un valor es muy distinto de lo habitual (aviso, no bloqueo). Cancelar devuelve la celda a su valor.
-function confirmarRaro(titulo, detalle, op) {
-  openModal(`<h2>¿Seguro?</h2><p>${detalle}</p><p class="small muted">${titulo}</p>`, () => { S.prev = null; if (blocked('datos')) return; S.ops.push(op); S.redo = []; }, 'Sí, es correcto');
+function confirmarRaro(titulo, detalle, op, hist) {
+  const motivos = ['Promoción', 'Pedido especial', 'Corrección de datos', 'Otro'];
+  const ctx = hist ? `<p class="f2-card">Este valor es <b>${N(Math.round(Math.abs(hist.pct) * 100))} % ${hist.pct > 0 ? 'mayor' : 'menor'}</b> que el promedio de las últimas 8 semanas para este producto y día (${N(Math.round(hist.promedio))}; historia de ejemplo). ${ETIQUETA_F2}</p>` : '';
+  const pide = hist?.exigir ? `<label>Motivo</label><select id="f-motivo"><option value="">Elige…</option>${motivos.map((m) => `<option>${m}</option>`).join('')}</select>
+    <label>Detalle (opcional; obligatorio si eliges «Otro»)</label><input id="f-motivo-txt" placeholder="Ej. pedido de una cadena">` : '';
+  openModal(`<h2>¿Seguro?</h2><p>${detalle}</p><p class="small muted">${titulo}</p>${ctx}${pide}`, () => {
+    if (hist?.exigir) {
+      const m = $('#f-motivo').value, t = $('#f-motivo-txt').value.trim();
+      if (!m) return 'Elige un motivo.';
+      if (m === 'Otro' && !t) return 'Escribe el detalle del motivo.';
+      op = { ...op, motivo: t ? `${m}: ${t}` : m }; op.nota = `Motivo: ${op.motivo}`;
+    }
+    S.prev = null; if (blocked('datos')) return; S.ops.push(op); S.redo = [];
+  }, 'Sí, es correcto');
+  if (hist?.exigir) {
+    const ok = $('#m-ok'), sel = $('#f-motivo'); ok.disabled = true;
+    sel.addEventListener('change', () => { ok.disabled = !sel.value; });
+  }
   $('#m-cancel').onclick = () => { closeModal(); render(); };
 }
 function editarDato(t) {
@@ -853,7 +892,11 @@ function editarDato(t) {
     if (v === antes) return;
     const op = { t: 'need', prod, date, flujo: S.flujo, val: v, antes };
     const i = res.idx[date], pl = plausibilidad(res.rows[prod].map((r) => r.flows[S.flujo]), i, v);
-    if (pl.raro) return confirmarRaro(`${esc(cfg.products.find((p) => p.id === prod).nombre)} · ${dshort(date)}`, `<b>${N(v)}</b> es unas <b>${N(pl.veces)} veces</b> lo habitual (el día más alto de los vecinos es ${N(pl.max)}).`, op);
+    const dh = F2.on ? desviacionContraHistoria(HIST().diario, prod, wd(date), v) : null;
+    const grande = !!dh && Math.abs(dh.pct) > umbralMotivo() / 100;
+    const nom = `${esc(cfg.products.find((p) => p.id === prod).nombre)} · ${dshort(date)}`;
+    if (pl.raro) return confirmarRaro(nom, `<b>${N(v)}</b> es unas <b>${N(pl.veces)} veces</b> lo habitual (el día más alto de los vecinos es ${N(pl.max)}).`, op, dh && { ...dh, exigir: grande });
+    if (grande) return confirmarRaro(nom, `Vas a cambiar la necesidad de <b>${N(antes)}</b> a <b>${N(v)}</b>.`, op, { ...dh, exigir: true });
     return pushOp(op);
   }
   if (esInv) {
@@ -895,6 +938,89 @@ function modalRoll() {
     S.week = 0; S.sel = null; S.selPlan = null; S.estado = 0; S.enviado = null; S.redo = [];
     toast('Semana abierta. Revisa el inventario en «Datos de entrada».');
   }, 'Abrir semana');
+}
+
+// ---------------- Pieza C: pesos aprendidos de decisiones de ejemplo ----------------
+function pesosAprendidosHtml() {
+  const ap = APR(); if (!ap) return '';
+  const c = costosDe(cfg), D = HIST().decisiones;
+  const celdas = (w) => PESOS_NOMBRE.map(([k, n]) => `<label class="small">${n}<br><b>${fnum(w[k])}</b></label>`).join('');
+  return `<div class="f2-card"><b>Pesos aprendidos de ${D.length} decisiones de ejemplo</b> ${ETIQUETA_DEC} ${supuesto('D8')}
+    <div style="display:flex;gap:18px;flex-wrap:wrap;margin:6px 0">${celdas(ap.pesos)}</div>
+    <p class="small muted">Se ajustan en el navegador con una regresión logística sobre las diferencias entre la alternativa elegida y las descartadas (${ap.ejemplos} comparaciones); la hora extra se fija en 3. Pesos supuestos de hoy: ${PESOS_NOMBRE.map(([k]) => fnum(c[k])).join(' · ')}.</p>
+    <button data-act="pesos-ia">Usar pesos aprendidos</button> <button data-act="costos-reset">Volver a los supuestos</button>
+    <details><summary class="small">Ver las ${D.length} decisiones</summary>
+    <table class="small"><thead><tr><th>Situación</th><th>Se eligió</th><th>Se descartaron</th></tr></thead><tbody>${D.map((d) => `<tr><td style="white-space:normal;text-align:left">${esc(d.situacion)}</td><td style="white-space:normal;text-align:left"><b>${d.alternativas[d.elegida].nombre}</b> · ${descAlt(d.alternativas[d.elegida])}</td><td style="white-space:normal;text-align:left">${d.alternativas.filter((_, i) => i !== d.elegida).map((a) => `<b>${a.nombre}</b> · ${descAlt(a)}`).join('<br>')}</td></tr>`).join('')}</tbody></table></details></div>`;
+}
+function modalPesosAprendidos() {
+  const ap = APR(); if (!ap) return;
+  const c = costosDe(cfg);
+  modalForm('Usar pesos aprendidos', `<p class="small">Cambia los pesos con los que se ordenan las alternativas. No toca el plan: solo el orden y el costo que se muestra.</p>
+    <table class="small"><thead><tr><th></th><th>Hoy</th><th>Aprendidos</th></tr></thead><tbody>${PESOS_NOMBRE.map(([k, n]) => `<tr><td>${n}</td><td>${fnum(c[k])}</td><td><b>${fnum(ap.pesos[k])}</b></td></tr>`).join('')}</tbody></table>
+    <label>Causa (obligatoria)</label><select id="f-causa"><option value="">Elige…</option><option>Criterio de planeación</option><option>Decisión de Producción</option><option>Prueba en la reunión</option></select>
+    <label>Vigencia</label><select id="f-vig"><option>Hasta que se cambien de nuevo</option></select>`, () => {
+    const causa = $('#f-causa').value; if (!causa) return 'Elige la causa: ningún cambio se aplica sin causa.';
+    if (blocked()) return;
+    S.cfg.costos = { ...ap.pesos }; S.alt = null;
+    S.history.unshift({ when: now(), who: autor(), what: `Pesos de costo aprendidos de ${HIST().decisiones.length} decisiones de ejemplo: ${PESOS_NOMBRE.map(([k, n]) => `${n.toLowerCase()} ${fnum(ap.pesos[k])}`).join(', ')}`, causa });
+    toast('Pesos aprendidos en uso. Busca alternativas de nuevo para ver el orden.');
+  }, 'Usar pesos');
+}
+// Línea «con tus pesos habituales esta alternativa pasa del puesto X al Y», comparando pesos supuestos y aprendidos.
+function rangoHabitual(lista, i) {
+  const ap = F2.on ? APR() : null; if (!ap) return '';
+  const rank = (w) => { const o = lista.map((a, j) => [costoConPesos(a.costo, w), j]).sort((x, y) => x[0] - y[0] || x[1] - y[1]); return o.findIndex((x) => x[1] === i) + 1; };
+  const antes = rank(COSTOS), ahora = rank(ap.pesos);
+  return `<div class="small f2-card">${antes === ahora ? `Con tus pesos habituales sigue en el puesto ${ahora}.` : `Con tus pesos habituales, esta alternativa pasa del puesto ${antes} al ${ahora}.`} ${ETIQUETA_DEC}</div>`;
+}
+
+// ---------------- Pieza F: «Pregúntale al plan» ----------------
+const PREGUNTAS_PLAN = ['¿Por qué no cabe la semana que está en rojo?', '¿Qué pasa si el martes es festivo?', '¿Qué producto se sacrifica primero cuando no cabe?', '¿Qué cambió frente a lo que envié a Distribución?'];
+const semanaRoja = () => { const rojas = Array.from({ length: cfg.nWeeks }, (_, w) => w).filter((w) => weekSummary(resNom, w).estado === 'nocabe'); return { rojas, w: rojas.includes(S.week) ? S.week : rojas[0] }; };
+const verEnTabla = (w) => `<p><button data-cajon-ir="${w}">Ver en la tabla</button></p>`;
+function causaDia(lid, d) {
+  const e = (cfg.calendar || []).find((x) => x.date === d && (x.line === '*' || x.line === lid));
+  if (e) return `${e.tipo}${e.nota ? ' (' + esc(e.nota) + ')' : ''}`;
+  const ld = resNom.lineDay[lid][resNom.idx[d]];
+  return ld.avail === 0 ? 'día cerrado' : 'la necesidad es mayor que lo que cabe en los turnos de ese día';
+}
+function cajonOps() {
+  return [{ t: 'cal', entry: { date: addDays(wStart(), 1), line: CAJON.linea, tipo: 'festivo' } }];
+}
+function respuestaPlan(q) {
+  if (q === 0 || q === 2) {
+    const { rojas, w } = semanaRoja();
+    if (!rojas.length) return '<p><b>Ninguna semana está en rojo</b> con la capacidad nominal: todo cabe en las ' + cfg.nWeeks + ' semanas.</p>';
+    const a = w * 7, sc = sinCubrirPorProducto(resNom, w);
+    if (q === 0) {
+      const dias = [];
+      for (const [lid, l] of Object.entries(cfg.lines)) resNom.lineDay[lid].slice(a, a + 7).forEach((x) => { if (x.req > x.avail + 1e-9) dias.push(`<li><b>${esc(l.nombre)}, ${DIAS_LARGO[wd(x.date)].toLowerCase()} ${dshort(x.date)}:</b> pide ${H1(x.req)} h y hay ${H1(x.avail)} h. Causa: ${causaDia(lid, x.date)}.</li>`); });
+      return `<p>La <b>semana ${w + 1}</b> está en rojo${rojas.length > 1 ? ` (también ${rojas.filter((x) => x !== w).map((x) => 'S' + (x + 1)).join(', ')})` : ''}.</p><ul>${dias.join('') || '<li>Ningún día pasa la capacidad; el faltante viene de arrastre de días anteriores.</li>'}</ul>
+        <p>Queda sin cubrir: ${sc.map((x) => `<b>${esc(x.nombre)}</b> ${N(x.qty)} ${esc(x.unidad)}`).join(', ') || 'nada'}.</p>${verEnTabla(w)}`;
+    }
+    const filas = cfg.products.map((p) => ({ p, rs: resNom.rows[p.id].slice(a, a + 7) })).filter((x) => x.rs.some((r) => r.run));
+    const lineas = [...new Set(sc.map((x) => cfg.products.find((p) => p.id === x.id)?.linea))].filter(Boolean);
+    return `<p>Cuando no cabe todo en una línea, el plan produce primero el producto de <b>número de prioridad menor</b> y lo que sobra de horas pasa al siguiente. Se sacrifica antes el de número mayor entre los que corren ese día. Las prioridades se cambian en Configuración.</p>
+      <p>En la <b>semana ${w + 1}</b> queda sin cubrir:</p><ul>${sc.map((x) => { const p = cfg.products.find((q) => q.id === x.id); return `<li><b>${esc(x.nombre)}</b> (prioridad ${p.prioridad}): ${N(x.qty)} ${esc(x.unidad)}</li>`; }).join('')}</ul>
+      <p class="small">Orden de prioridad en ${lineas.map((l) => esc(cfg.lines[l].nombre)).join(', ')}: ${cfg.products.filter((p) => lineas.includes(p.linea)).sort((m, n) => m.prioridad - n.prioridad).map((p) => `${esc(p.nombre)} (${p.prioridad})`).join(' → ')}.</p>${verEnTabla(w)}`;
+  }
+  if (q === 1) {
+    const ops = cajonOps(), antes = weekSummary(resNom, S.week), despues = weekSummary(compute(applyOps(cfg, ops)), S.week), rd = compute(applyOps(cfg, ops));
+    const sc = sinCubrirPorProducto(rd, S.week);
+    const lineas = [['bloques', 'Bloques y tortas'], ...Object.entries(cfg.lines).filter(([k]) => k !== 'bloques').map(([k, l]) => [k, l.nombre]), ['*', 'Todas las líneas']];
+    return `<p>Si el <b>martes ${dshort(addDays(wStart(), 1))}</b> es festivo en <select data-cajon-linea>${lineas.map(([k, n]) => `<option value="${k}" ${k === CAJON.linea ? 'selected' : ''}>${esc(cfg.lines[k]?.nombre || n)}</option>`).join('')}</select>:</p>
+      <ul><li>Sin cubrir: <b>${N(Math.round(antes.unmet))}</b> → <b>${N(Math.round(despues.unmet))}</b></li><li>Horas sobre la capacidad: <b>${H1(antes.over)}</b> → <b>${H1(despues.over)}</b></li>${sc.length ? `<li>Queda sin cubrir: ${sc.map((x) => `${esc(x.nombre)} ${N(x.qty)} ${esc(x.unidad)}`).join(', ')}</li>` : ''}</ul>
+      <p class="small muted">Es una simulación: el plan no cambió.</p><p><button data-act="cajon-borrador">Cargar como borrador</button></p>${verEnTabla(S.week)}`;
+  }
+  const cmp = cambiosFrenteAEnviado(cfg);
+  if (!S.enviado) return '<p>Todavía no has enviado el plan a Distribución, así que no hay con qué comparar.</p>';
+  return htmlCambiosPlan(cmp);
+}
+function cajonHtml() {
+  return `<aside class="cajon" role="dialog" aria-label="Pregúntale al plan"><div class="cajon-top"><h2>Pregúntale al plan</h2><button data-act="cajon-cerrar" aria-label="Cerrar">×</button></div>
+    <p class="small muted">Cuatro preguntas guiadas. Ninguna cambia el plan.</p>
+    <div class="cajon-qs">${PREGUNTAS_PLAN.map((t, i) => `<button data-cajon-q="${i}" class="${CAJON.q === i ? 'on' : ''}">${t}</button>`).join('')}</div>
+    <div class="cajon-resp" data-cajon-resp>${respuestaPlan(CAJON.q)}${ETIQUETA_PLANTILLA}</div></aside>`;
 }
 
 // Qué permiso exige cada acción. Aplicar y deshacer piden solo «datos» si el borrador son solo datos de entrada.
@@ -976,7 +1102,11 @@ function act(a) {
       const name = v('#f-name').trim(); if (!name) return 'Escribe un nombre.';
       S.scenarios.push({ name, ops: JSON.parse(JSON.stringify(S.ops)), week: S.week }); toast('Escenario guardado'); });
     case 'scen-open': return modalEscenarios();
-    case 'f2': F2.on = !F2.on; if (!F2.on) F2.capacidad = 'nominal'; return render();
+    case 'f2': F2.on = !F2.on; if (!F2.on) { F2.capacidad = 'nominal'; CAJON.on = false; } return render();
+    case 'cajon': CAJON.on = !CAJON.on; return render();
+    case 'cajon-cerrar': CAJON.on = false; return render();
+    case 'cajon-borrador': { if (blocked()) return; const o = cajonOps(); if (!o) return; S.ops.push(...JSON.parse(JSON.stringify(o))); S.redo = []; CAJON.on = false; toast('Festivo cargado en el borrador. Revisa el efecto y aplica con causa.'); return render(); }
+    case 'pesos-ia': return modalPesosAprendidos();
     case 'f2-usar': {
       const sp = S.selPlan; if (!sp) return;
       const p = prod(sp.prod), serie = HIST().demanda[p.id], m = serie && sugerirCobertura(serie, { servicio: Math.min(99.9, Math.max(50, +F2.servicio || 90)) / 100 });
@@ -1061,7 +1191,8 @@ function modalApply() {
     if ($('#f-aprob')) { const q = $('#f-aprob').value.trim(); if (!q) return 'Las horas extra requieren aprobación: escribe quién las aprueba.'; causa += ` · horas extra aprobadas por ${q}`; }
     const weeks = +$('#f-vig').value, ops = repeatOps(S.ops, weeks);
     S.cfg = applyOps(S.cfg, ops);
-    for (const o of S.ops) S.history.unshift({ when: now(), who: autor(), what: descr(o) + (weeks > 1 ? ` (vigencia ${weeks} semanas)` : ''), causa });
+    for (const o of S.ops) if (o.t === 'need' && o.motivo) (S.cfg.motivos ||= {})[`need|${o.prod}|${o.date}|${o.flujo}`] = o.motivo;
+    for (const o of S.ops) S.history.unshift({ when: now(), who: autor(), what: descr(o) + (weeks > 1 ? ` (vigencia ${weeks} semanas)` : ''), causa: o.motivo ? `${causa} · Motivo: ${o.motivo}` : causa });
     S.ops = []; S.redo = [];
     toast('Cambios aplicados');
   }, 'Aplicar');
@@ -1298,6 +1429,7 @@ function modalClaveUsuario(u) {
 function pedirAutor() {
   let guardado = null; try { guardado = sessionStorage.getItem(AUTOR_KEY); } catch {}
   if (guardado) return;
+  if (MODO_PRESENTACION) { try { sessionStorage.setItem(AUTOR_KEY, new URLSearchParams(location.search).get('autor') || 'Valentina'); } catch {} return; }
   openModal(`<h2>¿Quién trabaja hoy?</h2><p class="small">Esta copia no tiene inicio de sesión: <b>cada persona escribe su nombre</b> y queda en el historial de cada cambio. Con el servidor, el nombre sale de la cuenta.</p>
     <label>Tu nombre</label><input id="f-autor" autocomplete="name" placeholder="Nombre y apellido">`, () => {
     const n = $('#f-autor').value.trim(); if (n.length < 2) return 'Escribe tu nombre.';

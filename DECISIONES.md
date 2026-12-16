@@ -206,3 +206,13 @@ Solo cambian textos (nombres, formatos, familias, líneas, plantas y cuadrillas)
 - **Carga de Excel:** productos inexistentes se omiten con un aviso («Avisos», no bloquea) y el resto se aplica; los errores de número siguen bloqueando.
 - **Pantalla de 1.280 px:** entre 901 y 1.699 px el panel lateral pasa debajo de la tabla; se ven los siete días y «Semana».
 - **Preguntas nuevas D13–D15** en la pestaña interna.
+
+## Capa de IA, piezas A a F (16 dic 2026)
+
+- **A:** la historia de ejemplo se recalibró (σ de Maíz Picante 0,35 y de Maíz Natural 0,22): Picante sugiere 3,2 días con servicio de 90 % y Natural 1,9.
+- **2.B:** las alternativas quedan siempre visibles como «Alternativas del motor». Con la IA encendida cada una muestra «con tus pesos habituales pasa del puesto X al Y».
+- **2.C:** en modo presentación el nombre queda precargado («Valentina», o `?autor=Nombre` en la dirección); no se muestra el cuadro.
+- **C:** 12 decisiones de ejemplo en `src/historia.js`; los pesos se aprenden en el navegador (`aprenderPesos`, regresión logística, hora extra fija en 3): hoy 3 · 13,2 · 1,6 · 0,6 frente a los supuestos 3 · 12 · 1 · 0,5. **Desvío:** «Usar pesos aprendidos» no pasa por el borrador del plan, porque los pesos son configuración y no una operación del motor (que no se toca); abre una ventana con el antes y el después, pide causa y queda en el historial.
+- **E:** con la IA encendida, un cambio de necesidad a más de 25 % (umbral editable en Configuración, «Supuesto») del promedio de las últimas 8 semanas del mismo producto y día pide motivo; el botón queda desactivado hasta elegirlo. El motivo entra al borrador, al historial (causa) y se ve junto al valor en Datos de entrada. La historia diaria sale de la necesidad base del demo con ruido de 6 %.
+- **F:** cajón «Pregúntale al plan» con cuatro preguntas guiadas, sin texto libre. Las cifras salen de `compute`, `weekSummary`, `alerts` y `sinCubrirPorProducto`; la redacción es de plantillas. El festivo del martes en Bloques y tortas da 2.800 sin cubrir y 7 h.
+- `engine.js` no cambió.

@@ -8,9 +8,9 @@ La demo arranca en **modo presentación**: no muestran la pestaña «Por confirm
 |---|---|---|
 | 1. La semana base | 8 | Capacidad y programación, semana 1 (pasos 1 y 2 de la tabla de abajo): lo que se produce por día, las horas que pide cada producto y la carga del día. Chocoramo trabaja un solo turno el lunes (6:00 a 14:00, 6,3 h). |
 | 2. Cambiar una semana | 7 | El festivo del martes, las alternativas, el borrador y la causa (pasos 2 a 6). Semana 7 con la promoción de Chocoramo. |
-| 3. Propuestas de la IA | 8 | Interruptor «Propuestas de la IA · con historial de ejemplo» (arranca apagado). Cobertura sugerida, capacidad esperada y aviso de ajustes. Decir con claridad que el historial es de ejemplo y que los pesos de costo son supuestos; nada cambia el plan sin pasar por el borrador y su efecto. |
+| 3. Propuestas de la IA | 8 | Interruptor «Propuestas de la IA · con historial de ejemplo» (arranca apagado). **1)** Cobertura sugerida (2 min): abrir Maíz Picante, ver el chip con el gráfico (3,2 días frente a 3 de hoy), «Usar sugerencia» y ver el borrador. **2)** Capacidad esperada (2 min): pasar de Nominal a Esperada y mostrar «Cabe, sin margen». **3)** Pesos aprendidos (1 min): Configuración, «Usar pesos aprendidos» y ver cómo cambia el orden de las alternativas. **4)** Pregúntale al plan (2 min): preguntas 1 y 3. **5)** Aviso al enviar (1 min): enviar el plan y leer lo que suele ajustar Distribución. Decir con claridad que el historial es de ejemplo y que los pesos de costo son supuestos; nada cambia el plan sin pasar por el borrador y su efecto. |
 | 4. Plan y versiones | 4 | Pasar a «Enviado a Distribución», «Ajustado» y «Oficial»; Versiones oficiales y Comparar. |
-| 5. Cargar datos propios | 3 | Cargar archivo (paso 7). Un producto que no exista en el plan se avisa y se omite; el resto se aplica. |
+| 5. Cargar datos propios | 3 | Cargar archivo (paso 7). Con la IA encendida, al editar una necesidad que se aleja más del 25 % del promedio, el «¿Seguro?» pide un motivo (pieza E). Un producto que no exista en el plan se avisa y se omite; el resto se aplica. |
 
 Cierre, para dejar la conversación abierta: **«¿Qué hace tu Excel que esto no hace?»**
 
@@ -51,3 +51,8 @@ Se enciende con el interruptor de la barra lateral y se apaga con «Reiniciar de
 1. **Cobertura sugerida:** en el Plan, clic en una cantidad de Maíz Picante; en el panel de la derecha, la tarjeta dice cuántos días de cobertura sugiere el modelo frente a los de hoy. Cambiar el nivel de servicio recalcula; «Usar sugerencia» lo lleva al borrador.
 2. **Capacidad esperada:** en Capacidad y programación, «Esperada». Las semanas que caben con la capacidad nominal pero no con la esperada salen en amarillo con «Cabe, sin margen».
 3. **Aviso de ajustes:** al pasar a «Enviado a Distribución», el modal avisa de lo que Distribución suele cambiar en la historia de ejemplo. No bloquea el envío.
+
+
+## Las seis piezas de la IA
+
+Todas viven detrás del interruptor, salvo las alternativas, que son cálculo exacto del motor y se llaman «Alternativas del motor». A: cobertura sugerida. B: capacidad esperada. C: pesos aprendidos de 12 decisiones de ejemplo. D: aviso al enviar. E: motivo en el «¿Seguro?». F: «Pregúntale al plan», cuatro preguntas guiadas con respuestas de plantilla y cifras del motor.

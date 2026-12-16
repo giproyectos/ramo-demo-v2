@@ -64,7 +64,7 @@ async function recorrido(f2) {
     ok(/Objetivo por cobertura: 2\.416/.test((await pg.locator('.side').innerText()).replace(/\s+/g, ' ')), `${et}: objetivo 2.416 tomando los periodos de la necesidad`);
     if (f2) { // pieza A sobre el plan: elegir una celda de Maíz Picante
       const t = await pg.locator('.side').innerText(); if (process.env.DEBUG_HUMO) console.log(t.slice(0, 1200));
-      ok(/Sugerido por el modelo: 0,8 días de cobertura/.test(t) && /Calculado con el historial de ejemplo de las últimas semanas/i.test(t), `${et}: tarjeta de cobertura sugerida`);
+      ok(/Sugerido por el modelo: 3,2 días de cobertura/.test(t) && /Calculado con el historial de ejemplo de las últimas semanas/i.test(t), `${et}: tarjeta de cobertura sugerida`);
       await pg.click('[data-act="f2-usar"]'); if (process.env.DEBUG_HUMO) console.log((await pg.locator('.side').innerText()).slice(0, 1500), '| TOAST', await pg.locator('#toast').innerText());
       ok(/Sugerido por el modelo \(historia de ejemplo\)/.test(await pg.locator('.draft, .side').allInnerTexts().then((x) => x.join(' '))), `${et}: «Usar sugerencia» entra al borrador con su nota`);
     }

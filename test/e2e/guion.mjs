@@ -33,7 +33,7 @@ const pg = await (await b.newContext({ viewport: { width: 1500, height: 1000 }, 
 const errs = [];
 pg.on('pageerror', (e) => errs.push(e.message));
 pg.on('console', (m) => m.type() === 'error' && !m.location().url.endsWith('/api/salud') && errs.push(m.text() + ' ' + (m.location().url || '')));
-const alt = () => pg.locator('.side .card:has(h3:text-is("Alternativas"))').innerText();
+const alt = () => pg.locator('.side .card:has(h3:text-is("Alternativas del motor"))').innerText();
 
 try {
   // Paso 1 · una semana sana

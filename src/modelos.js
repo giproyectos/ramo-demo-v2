@@ -63,3 +63,42 @@ export function avisosAjuste(ajustes, corre, { umbral = 0.6 } = {}) {
     .filter((x) => n > 0 && x.veces / n >= umbral && corre(x.prod, x.dia))
     .sort((a, b) => b.veces - a.veces);
 }
+
+// Pieza C. Pesos aprendidos de decisiones de ejemplo. Cada decisión: { alternativas: [{ extra, sinCubrir, adelantado, secuencia }], elegida }.
+// Regresión logística sobre las diferencias (descartada − elegida), con regularización suave; el peso de la hora extra se fija en 3.
+export const CLAVES_PESO = ['extra', 'sinCubrir', 'adelantado', 'secuencia'];
+export function aprenderPesos(decisiones, { iteraciones = 4000, paso = 0.05, reg = 0.01 } = {}) {
+  const ej = [];
+  for (const d of decisiones || []) {
+    const e = d.alternativas[d.elegida];
+    if (!e) continue;
+    d.alternativas.forEach((a, i) => { if (i !== d.elegida) ej.push(CLAVES_PESO.map((k) => (a[k] || 0) - (e[k] || 0))); });
+  }
+  if (!ej.length) return null;
+  let w = CLAVES_PESO.map(() => 1);
+  for (let it = 0; it < iteraciones; it++) {
+    const g = w.map((x) => 2 * reg * x);
+    for (const x of ej) {
+      const z = w.reduce((s, wi, i) => s + wi * x[i], 0), p = 1 / (1 + Math.exp(z)); // = 1 − σ(z)
+      x.forEach((xi, i) => { g[i] -= (p * xi) / ej.length; });
+    }
+    w = w.map((wi, i) => Math.max(0.001, wi - paso * 5 * g[i]));
+  }
+  const k = 3 / w[0];
+  const pesos = Object.fromEntries(CLAVES_PESO.map((c, i) => [c, Math.round(w[i] * k * 10) / 10]));
+  return { pesos, ejemplos: ej.length };
+}
+// Costo de una alternativa con unos pesos dados.
+export const costoConPesos = (a, w) => CLAVES_PESO.reduce((s, k) => s + (a[k] || 0) * (w[k] || 0), 0);
+
+// Pieza E. Promedio de las últimas n semanas para un producto y un día de la semana (0 = lunes), y cuánto se aleja un valor de él.
+export function promedioDia(diario, prod, dia, n = 8) {
+  const s = diario?.[prod]; if (!s || s.length < n) return null;
+  const v = s.slice(-n).map((x) => x.dias[dia]);
+  return v.reduce((a, b) => a + b, 0) / v.length;
+}
+export function desviacionContraHistoria(diario, prod, dia, valor, n = 8) {
+  const m = promedioDia(diario, prod, dia, n);
+  if (!(m > 0)) return null;
+  return { promedio: m, pct: (valor - m) / m };
+}

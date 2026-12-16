@@ -393,3 +393,15 @@ table.preg textarea{font:inherit}
   .layout{grid-template-columns:minmax(0,1fr);gap:16px}
   .layout .side{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));align-items:start}
 }
+
+/* Pregúntale al plan (cajón lateral) */
+.f2-preg{display:block;margin-top:8px;width:100%;background:var(--ambar);color:var(--tinta);border-color:var(--ambar);font-weight:700}
+.cajon{position:fixed;top:0;right:0;bottom:0;width:400px;max-width:92vw;z-index:60;background:#fbfcf9;border-left:4px solid var(--ambar);box-shadow:-8px 0 24px rgba(0,0,0,.25);padding:16px 18px;overflow:auto}
+.cajon-top{display:flex;align-items:center;justify-content:space-between}
+.cajon-top h2{margin:0}
+.cajon-qs{display:flex;flex-direction:column;gap:6px;margin:8px 0}
+.cajon-qs button{text-align:left;white-space:normal}
+.cajon-qs button.on{background:var(--tinta);color:#fff}
+.cajon-resp{margin-top:8px;font-size:14px}
+.cajon-resp ul{padding-left:18px}
+.mot-dato{max-width:130px;white-space:normal}

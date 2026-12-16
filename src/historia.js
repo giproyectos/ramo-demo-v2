@@ -1,6 +1,7 @@
 // Historia de ejemplo, no son datos de Ramo.
 // Sirve solo a la capa opcional «Fase 2»: es determinística (generador con semilla fija) y se inventó para mostrar el cálculo.
 import { addDays } from './engine.js';
+import { buildExample } from './data.js';
 
 const CORTE = '2026-12-14';
 export const SEMANAS = 52;
@@ -19,8 +20,8 @@ const semanaDelAño = (iso) => Math.floor((Date.UTC(+iso.slice(0, 4), +iso.slice
 
 // Producto: nivel semanal, desviación del error y la semana de la promoción puntual.
 const PRODUCTOS = {
-  picante: { nivel: 5500, sigma: 0.085, promo: 31, alza: 0.22 },
-  natural: { nivel: 4000, sigma: 0.07, promo: 18, alza: 0.15 },
+  picante: { nivel: 5500, sigma: 0.35, promo: 31, alza: 0.22 },
+  natural: { nivel: 4000, sigma: 0.22, promo: 18, alza: 0.15 },
 };
 // Línea: cumplimiento medio y horas nominales por semana (valores inventados).
 const LINEAS = {
@@ -39,6 +40,36 @@ const PATRONES = [
   ['choco-x5', 4, 'baja', 3],
   ['ramito', 4, 'baja', 2],
 ];
+
+// Doce decisiones de ejemplo sobre alternativas (pieza C). Cada alternativa: horas extra, horas sobre la capacidad, días de inventario adelantado y cambios de secuencia.
+// Están inventadas para que quien decide evite adelantar inventario algo más de lo que dice el supuesto y tolere algo más de horas extra.
+const SITUACIONES = [
+  'Festivo del martes en Bloques y tortas', 'Avería de máquina en Chocoramo el jueves', 'Promoción de Chocoramo en una semana',
+  'Parada de aseo profundo en Maíz', 'Pedido especial de Torta', 'Poca gente disponible el sábado en Chocoramo',
+  'Cambio de sabor más largo en Maíz', 'Festivo del lunes en Chocoramo', 'Falla de empaque en Bloques y tortas',
+  'Necesidad alta de Ramito el viernes', 'Orden de Maíz Picante que llega tarde', 'Semana corta por mantenimiento',
+];
+const ALTS = [
+  [[0, 0, 7, 3], [2.5, 1, 7, 3], [0, 1, 7, 0]], [[4, 0, 14, 3], [2.5, 0, 14, 0], [0, 2, 7, 0]], [[0, 3, 0, 3], [2.5, 1, 0, 1], [4, 0, 0, 0]],
+  [[3, 0, 14, 1], [4, 1, 7, 2], [0, 1, 0, 2]], [[0, 0, 0, 0], [4, 3, 0, 1], [5, 0, 7, 3]], [[5, 0, 14, 0], [5, 0, 7, 0], [2.5, 0, 0, 1]],
+  [[2.5, 0, 14, 0], [2, 0, 0, 0], [2, 0, 7, 1]], [[2, 0, 7, 3], [4, 1, 7, 0], [2, 3, 7, 2]], [[2.5, 0, 7, 0], [2.5, 2, 7, 1], [3, 0, 7, 0]],
+  [[2, 3, 0, 0], [4, 0, 7, 2], [0, 0, 7, 3]], [[3, 0, 0, 2], [2.5, 1, 0, 3], [0, 0, 14, 0]], [[4, 2, 0, 0], [1, 0, 14, 2], [2, 3, 7, 0]],
+];
+const ELEGIDAS = [0, 1, 2, 2, 0, 2, 1, 0, 2, 2, 0, 1];
+export const DECISIONES = SITUACIONES.map((situacion, i) => ({
+  situacion, elegida: ELEGIDAS[i],
+  alternativas: ALTS[i].map(([extra, sinCubrir, adelantado, secuencia], j) => ({ nombre: 'ABC'[j], extra, sinCubrir, adelantado, secuencia })),
+}));
+
+// Consumo diario de ejemplo de cada producto (52 semanas × 7 días), para el contexto del «¿Seguro?» (pieza E). Parte de la necesidad base del demo.
+function consumoDiario() {
+  const cfg = buildExample(), r = azar(20261215), out = {};
+  for (const p of cfg.products) {
+    const base = Array.from({ length: 7 }, (_, d) => { let s = 0; for (const w of [0, 1]) { const f = cfg.need[p.id][addDays(cfg.startDate, w * 7 + d)]; s += f ? f.cedi + f.hd + f.export + f.innov : 0; } return s / 2; });
+    out[p.id] = Array.from({ length: SEMANAS }, (_, k) => ({ inicio: inicioSemana(k), dias: base.map((b) => Math.max(0, redondea(b * (1 + 0.06 * normal(r))))) }));
+  }
+  return out;
+}
 
 export function historiaEjemplo() {
   const r = azar(20261214);
@@ -66,5 +97,5 @@ export function historiaEjemplo() {
     const orden = ajustes.map((_, i) => [r(), i]).sort((a, b) => a[0] - b[0]).slice(0, veces).map((x) => x[1]);
     for (const i of orden) ajustes[i].cambios.push({ prod, dia, sentido });
   }
-  return { demanda, lineas, ajustes };
+  return { demanda, lineas, ajustes, decisiones: DECISIONES, diario: consumoDiario() };
 }
