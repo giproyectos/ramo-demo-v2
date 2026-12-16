@@ -438,3 +438,23 @@ table.preg textarea{font:inherit}
 @media (max-width:900px){.side-asa{display:none}.layout-cap .side{position:static;transform:none;width:auto}.side-top{display:none}}
 .side-asa[aria-expanded="true"]{right:360px}
 .side-asa.con-alertas{background:var(--senal);color:#fff}
+
+/* Panel lateral con pestañas: una sola tarjeta a la vez. */
+.side-tabs{display:flex;border:1px solid var(--tinta);background:var(--hoja2);margin-bottom:12px}
+.side-tabs button{flex:1;border:0;border-right:1px solid var(--tinta);background:transparent;padding:9px 4px;font:800 14px/1 var(--cond);letter-spacing:.04em;text-transform:uppercase;white-space:nowrap}
+.side-tabs button:last-child{border-right:0}
+.side-tabs button.on{background:var(--tinta);color:var(--hoja2)}
+.alt-antes{margin:0 0 8px}
+.alt2{border:1px solid var(--tinta);border-left-width:6px;background:#fff;padding:10px 12px;margin-bottom:10px}
+.alt2.ok{border-left-color:var(--ok,#2f7d4f)}.alt2.parcial{border-left-color:var(--ambar)}
+.alt2-top{display:flex;gap:10px;align-items:flex-start}
+.alt2-letra{flex:none;width:26px;height:26px;display:grid;place-items:center;background:var(--tinta);color:var(--hoja2);font:800 16px/1 var(--cond)}
+.alt2-tit{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
+.alt2-res{margin-top:8px;padding:6px 8px;background:rgba(19,32,27,.05)}
+.alt-bien{color:#1f6b3f;font-weight:700}.alt-mal{color:#a23a1f;font-weight:700}
+.alt2-meta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.alt2-crit{margin-top:4px}
+.alt2 details{margin-top:6px}
+.alt2 .f2-card{margin:8px 0 0}
+.alt2-acts{display:flex;gap:8px;margin-top:10px}
+.alt2-acts button{flex:1;white-space:normal}

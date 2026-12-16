@@ -33,6 +33,7 @@ pg.on('pageerror', (e) => errs.push(e.message));
 pg.on('console', (m) => m.type() === 'error' && !m.location().url.endsWith('/api/salud') && errs.push(m.text() + ' ' + (m.location().url || '')));
 
 const entrar = async (q) => { await pg.goto(URL0 + q); await pg.waitForSelector('.banner'); if (await pg.locator('#f-autor').count()) { await pg.fill('#f-autor', 'Ana Prueba'); await pg.click('#m-ok'); } };
+const borr = async () => { if (await pg.locator('.cajon').count()) await pg.click('[data-act="cajon-cerrar"]'); const asa = pg.locator('.side-asa'); if (await asa.isVisible() && await asa.getAttribute('aria-expanded') === 'false') await asa.click(); await pg.waitForTimeout(250); await pg.click('[data-side-tab="borrador"]'); return pg.locator('.side .card:has(h3:text-is("Cambios en borrador"))'); };
 const txt = () => pg.locator('body').innerText();
 try {
   await entrar('?demo=guion');
@@ -68,7 +69,8 @@ try {
   await pg.click('[data-cajon-q="1"]');
   let rp = await pg.locator('[data-cajon-resp]').innerText(); if (process.env.DBG) console.log('Q2', rp);
   ok(/2\.800/.test(rp) && /0 → 7/.test(rp) && /Respuesta armada con plantillas; las cifras salen del motor/.test(rp), 'Pregúntale al plan: festivo del martes da 2.800 sin cubrir y 7 h');
-  ok((await pg.locator('.draft, #draftbar, [data-act="apply"]').count()) >= 0 && /Ninguno/.test(await pg.locator('.side .card:has(h3:text-is("Cambios en borrador"))').innerText().catch(() => 'Ninguno')), 'Pregúntale al plan: la simulación no cambia el borrador');
+  ok((await pg.locator('.draft, #draftbar, [data-act="apply"]').count()) >= 0 && /Ninguno/.test(await (await borr()).innerText().catch(() => 'Ninguno')), 'Pregúntale al plan: la simulación no cambia el borrador');
+  await pg.click('[data-act="cajon"]');
   await pg.click('[data-cajon-q="0"]'); rp = await pg.locator('[data-cajon-resp]').innerText(); if (process.env.DBG) console.log('Q1', rp);
   ok(/semana 7/.test(rp) && /Chocoramo/.test(rp) && /pide .* h y hay .* h/.test(rp), 'Pregúntale al plan: pregunta 1 cita producto, horas pedidas y disponibles');
   await pg.click('[data-cajon-q="2"]'); rp = await pg.locator('[data-cajon-resp]').innerText(); if (process.env.DBG) console.log('Q3', rp);
@@ -77,7 +79,7 @@ try {
   ok(/Todavía no has enviado|Cambios frente/.test(rp), 'Pregúntale al plan: pregunta 4 dice si no hay envío');
   await pg.click('[data-cajon-q="1"]');
   await pg.click('[data-act="cajon-borrador"]');
-  ok(/Festivo/i.test(await pg.locator('.side .card:has(h3:text-is("Cambios en borrador"))').innerText()), 'Pregúntale al plan: «Cargar como borrador» deja el festivo en el borrador');
+  ok(/Festivo/i.test(await (await borr()).innerText()), 'Pregúntale al plan: «Cargar como borrador» deja el festivo en el borrador');
   // Motivo en el «¿Seguro?»
   await pg.click('[data-tab="datos"]');
   const celda = pg.locator('[data-need^="picante|2026-12-14"]');

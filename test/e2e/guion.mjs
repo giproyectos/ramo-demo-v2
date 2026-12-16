@@ -33,7 +33,7 @@ const pg = await (await b.newContext({ viewport: { width: 1800, height: 1000 }, 
 const errs = [];
 pg.on('pageerror', (e) => errs.push(e.message));
 pg.on('console', (m) => m.type() === 'error' && !m.location().url.endsWith('/api/salud') && errs.push(m.text() + ' ' + (m.location().url || '')));
-const alt = () => pg.locator('.side .card:has(h3:text-is("Alternativas del motor"))').innerText();
+const alt = async () => { await pg.click('[data-side-tab="alt"]'); return pg.locator('.side .card:has(h3:text-is("Alternativas del motor"))').innerText(); };
 
 try {
   // Paso 1 · una semana sana
@@ -70,7 +70,7 @@ try {
 
   // Paso 2 · festivo del martes en la línea de Bloques → rojo en Bloque
   await pg.click('[data-act="parada"]'); await pg.fill('#f-date', '2026-12-15'); await pg.selectOption('#f-line', 'bloques'); await pg.click('#m-ok');
-  ok((await pg.locator('.alert').allInnerTexts()).some((t) => /Bloque/.test(t)), 'paso 2: aparece el rojo en el ponqué tradicional');
+  await pg.click('[data-side-tab="alertas"]'); ok((await pg.locator('.alert').allInnerTexts()).some((t) => /Bloque/.test(t)), 'paso 2: aparece el rojo en Bloque');
 
   // RF-08: la sugerencia de recorte no nombra a Ramito (no corre el mismo día que Bloque)
   await pg.click('[data-tab="plan"]'); await pg.click('[data-pc="bloque|0"]');
@@ -80,7 +80,7 @@ try {
   await pg.click('[data-tab="cap"]');
 
   // Paso 3 · resolver con un turno extra el lunes (borrador, sin aplicar)
-  await pg.selectOption('[data-alt-fam]', 'Bloques y tortas'); await pg.click('[data-act="alt-find"]');
+  await pg.click('[data-side-tab="alt"]'); await pg.selectOption('[data-alt-fam]', 'Bloques y tortas'); await pg.click('[data-act="alt-find"]');
   const t = await alt();
   ok(t.includes('Agregar turno en Bloques y tortas') && t.includes('Lunes: +1 turno'), 'paso 3: propone un turno extra el lunes');
   await pg.locator('[data-alt-try]').first().click();
@@ -102,7 +102,7 @@ try {
   // Paso 6 · S7, promoción: no cabe, pero tiene salida con horas extra
   await pg.click('[data-week="6"]');
   ok((await pg.locator('[data-week="6"]').first().getAttribute('class')).includes('rojo'), 'paso 6: S7 en rojo');
-  await pg.selectOption('[data-alt-fam]', 'Chocoramo'); await pg.click('[data-act="alt-find"]');
+  await pg.click('[data-side-tab="alt"]'); await pg.selectOption('[data-alt-fam]', 'Chocoramo'); await pg.click('[data-act="alt-find"]');
   const t7 = await alt();
   ok(t7.includes('Extender horas') && t7.includes('aprobación'), 'paso 6: ofrece horas extra y avisa que requieren aprobación');
 

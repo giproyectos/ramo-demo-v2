@@ -35,7 +35,7 @@ async function recorrido(f2) {
     else ok((await pg.locator('[data-act="f2"]').getAttribute('aria-checked')) === 'false', `${et}: arranca apagada`);
     // festivo del martes en Bloques y tortas
     await pg.click('[data-tab="cap"]'); await pg.click('[data-act="parada"]'); await pg.fill('#f-date', '2026-12-15'); await pg.selectOption('#f-line', 'bloques'); await pg.click('#m-ok');
-    await pg.selectOption('[data-alt-fam]', 'Bloques y tortas'); await pg.click('[data-act="alt-find"]'); await pg.locator('[data-alt-try]').first().click();
+    await pg.click('[data-side-tab="alt"]'); await pg.selectOption('[data-alt-fam]', 'Bloques y tortas'); await pg.click('[data-act="alt-find"]'); await pg.locator('[data-alt-try]').first().click();
     await pg.click('[data-act="apply"]'); await pg.selectOption('#f-causa', 'Avería de máquina'); await pg.click('#m-ok');
     ok((await pg.locator('.draft.empty').count()) === 1, `${et}: alternativa aplicada con causa`);
     if (f2) {

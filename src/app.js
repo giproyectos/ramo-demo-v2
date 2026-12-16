@@ -89,7 +89,7 @@ const HIST = () => (_hist ||= historiaEjemplo());
 const factoresF2 = () => factoresEsperados(HIST().lineas);
 const IA_ICONO = '<svg class="ia-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>';
 const ETIQUETA_F2 = `<span class="etiqueta-f2">${IA_ICONO}Calculado con el historial de ejemplo de las últimas semanas</span>`;
-const SIDE = { on: false };
+const SIDE = { on: false, tab: null };
 const CAJON = { on: false, q: 0, linea: 'bloques' };
 let _apr = null;
 const APR = () => (_apr ||= aprenderPesos(HIST().decisiones));
@@ -399,9 +399,12 @@ function capView(sm) {
     ${F2.on ? bandaCapacidad() : ''}
     <div class="layout layout-cap"><div class="card scroll"><table class="grid"><thead><tr><th>Familia / producto</th>${days.map((d, i) => `<th class="dh" draggable="true" data-dh="${d}">${DIAS[i]}<small>${dshort(d)}</small></th>`).join('')}<th>Semana</th></tr></thead><tbody>${body}</tbody></table></div>
     <button class="side-asa${gr.length ? ' con-alertas' : ''}" data-act="side" aria-expanded="${SIDE.on}">${SIDE.on ? 'Cerrar panel ›' : `‹ ${gr.length ? `Alertas (${gr.length}) · ` : ''}Detalle y alternativas`}</button>
-    <div class="side${SIDE.on ? ' abierto' : ''}"><div class="side-top"><b>Alertas, detalle y alternativas</b><button data-act="side" aria-label="Cerrar">×</button></div><div class="card"><h3>Alertas (${gr.length} ${gr.length === 1 ? 'causa' : 'causas'})</h3>${gr.length ? gr.map((g) => `<div class="alert ${g.tipo === 'sinritmo' ? 'warn' : ''}" data-alert="${g.indice}" tabindex="0"><b>▲ ${esc(g.titulo)}</b>${g.tipo === 'carga' ? `<br>${g.productos.length ? esc(g.productos.join(', ')) + ' · ' : ''}${N(g.unidades)} sin cubrir · ${H1(g.horas)} h sobre la capacidad<br><span class="small muted">${esc(rangoDias(g))}</span> <button data-alt-ir="${esc(g.familia)}">Ver alternativas</button>` : ''}</div>`).join('') : '<span class="ok">✓ Todo cabe esta semana.</span>'}</div>
-      <div class="card" id="detalle-celda"><h3>Detalle de la celda</h3>${detail}</div>${changesCard()}
-      ${altCard()}</div></div></div>`;
+    <div class="side${SIDE.on ? ' abierto' : ''}"><div class="side-top"><b>Panel de la semana</b><button data-act="side" aria-label="Cerrar">×</button></div>
+      ${(() => { const tab = SIDE.tab || (gr.length ? 'alertas' : 'detalle'); const T = [['alertas', `Alertas${gr.length ? ' (' + gr.length + ')' : ''}`], ['detalle', 'Detalle'], ['alt', 'Alternativas'], ['borrador', `Borrador${S.ops.length ? ' (' + S.ops.length + ')' : ''}`]];
+        const alertasHtml = `<div class="card"><h3>Alertas (${gr.length} ${gr.length === 1 ? 'causa' : 'causas'})</h3>${gr.length ? gr.map((g) => `<div class="alert ${g.tipo === 'sinritmo' ? 'warn' : ''}" data-alert="${g.indice}" tabindex="0"><b>▲ ${esc(g.titulo)}</b>${g.tipo === 'carga' ? `<br>${g.productos.length ? esc(g.productos.join(', ')) + ' · ' : ''}${N(g.unidades)} sin cubrir · ${H1(g.horas)} h sobre la capacidad<br><span class="small muted">${esc(rangoDias(g))}</span> <button data-alt-ir="${esc(g.familia)}">Ver alternativas</button>` : ''}</div>`).join('') : '<span class="ok">✓ Todo cabe esta semana.</span>'}</div>`;
+        const cuerpo = tab === 'alertas' ? alertasHtml : tab === 'detalle' ? `<div class="card" id="detalle-celda"><h3>Detalle de la celda</h3>${detail}</div>` : tab === 'alt' ? altCard() : changesCard();
+        return `<div class="side-tabs" role="tablist">${T.map(([k, n]) => `<button role="tab" aria-selected="${tab === k}" data-side-tab="${k}" class="${tab === k ? 'on' : ''}">${n}</button>`).join('')}</div>${cuerpo}`; })()}
+    </div></div></div>`;
 }
 const alertasSemana = () => alerts(res, S.week).concat(alertasConfirmacion(cfg, res, S.week, S.confirmaciones)).sort((x, y) => x.date.localeCompare(y.date));
 const verActual = () => (S.estado === 3 ? S.oficiales.filter((o) => o.weekStart === cfg.startDate).slice(-1)[0]?.n : null) ?? siguienteNumero(S.oficiales, cfg.startDate);
@@ -570,15 +573,16 @@ function altCard() {
   let body;
   if (!hit) body = '<p class="muted small">Calcula cambios que mejoren esta semana, con su efecto medido antes de que decidas.</p>';
   else if (!hit.lista.length) body = `<p class="small">No encontré un cambio simple que mejore ${esc(fam)} sin empeorar otras semanas (se probaron ${hit.evaluadas}). Puedes combinar dos cambios, por ejemplo turno y horas extra, o revisar la secuencia a mano.</p>`;
-  else body = `<p class="small muted">Antes: ${ef(hit.base.w)}.</p>` + hit.lista.map((a, i) => `
-    <div class="alt"><div><span class="chip ${a.resuelve ? 'verde' : 'amarillo'}">${a.resuelve ? 'Lo resuelve' : 'Mejora, no lo resuelve'}</span> <span class="chip sinritmo">${ALT_TIPOS[a.tipo]}</span>${a.requiereAprobacion ? ' <span class="chip rojo">requiere aprobación</span>' : ''}</div>
-      ${(a.criterios || []).map((c) => `<span class="chip verde" title="Criterio ${c.letra}">${c.letra === '$' ? '' : c.letra + ' · '}${esc(c.nombre)}</span>`).join(' ')}
-      <b>${esc(a.titulo)}</b><div class="small muted">${esc(a.detalle)}</div>
-      <div class="small">Después: ${ef(a.despues)}</div>
-      ${a.quedan?.length ? `<div class="small"><b>Quedan sin cubrir:</b> ${a.quedan.map((x) => `${esc(x.nombre)} ${N(x.qty)} ${esc(x.unidad)}`).join(', ')}${a.trasladaA?.length ? `. <b>Ojo:</b> traslada el faltante a ${a.trasladaA.map(esc).join(', ')}` : ''}.</div>` : '<div class="small ok">No queda nada sin cubrir.</div>'}
-      <div class="small muted">Costo con pesos supuestos: ${N(a.costo.total)} (${H1(a.costo.extra)} h extra, ${H1(a.costo.sinCubrir)} h sobre la capacidad, ${a.costo.adelantado} días adelantados, ${a.costo.secuencia} cambio${a.costo.secuencia === 1 ? '' : 's'} de secuencia · ${a.ops.length} cambio${a.ops.length === 1 ? '' : 's'}). Pesos supuestos: se editan en Configuración.</div>
+  else body = `<p class="small muted alt-antes">Hoy: ${ef(hit.base.w)}.</p>` + hit.lista.map((a, i) => {
+    const sinC = a.quedan?.length ? `<span class="alt-mal">Queda sin cubrir: ${a.quedan.map((x) => `${esc(x.nombre)} ${N(x.qty)} ${esc(x.unidad)}`).join(', ')}${a.trasladaA?.length ? ` · traslada el faltante a ${a.trasladaA.map(esc).join(', ')}` : ''}</span>` : '<span class="alt-bien">✓ No queda nada sin cubrir</span>';
+    return `<div class="alt2 ${a.resuelve ? 'ok' : 'parcial'}">
+      <div class="alt2-top"><span class="alt2-letra">${'ABCDEFGH'[i] || i + 1}</span><div class="alt2-tit"><b>${esc(a.titulo)}</b><span class="small muted">${esc(a.detalle)}</span></div><span class="chip ${a.resuelve ? 'verde' : 'amarillo'}">${a.resuelve ? 'Lo resuelve' : 'Mejora'}</span></div>
+      <div class="alt2-res small">Después: ${ef(a.despues)}<br>${sinC}</div>
+      <div class="alt2-meta small"><span class="chip sinritmo">${ALT_TIPOS[a.tipo]}</span>${a.requiereAprobacion ? '<span class="chip rojo">requiere aprobación</span>' : ''}<span class="muted">Costo ${N(a.costo.total)} (peso supuesto)</span></div>
+      ${(a.criterios || []).length ? `<div class="alt2-crit small muted">${a.criterios.map((c) => esc(c.nombre)).join(' · ')}</div>` : ''}
       ${rangoHabitual(hit.lista, i)}
-      <button data-alt-view="${i}">Ver efecto</button> <button data-alt-try="${i}">Cargar como borrador</button></div>`).join('');
+      <details class="small"><summary>Cómo se calculó el costo</summary>${H1(a.costo.extra)} h extra, ${H1(a.costo.sinCubrir)} h sobre la capacidad, ${a.costo.adelantado} días adelantados, ${a.costo.secuencia} cambio${a.costo.secuencia === 1 ? '' : 's'} de secuencia · ${a.ops.length} cambio${a.ops.length === 1 ? '' : 's'}. Los pesos son supuestos y se editan en Configuración.</details>
+      <div class="alt2-acts"><button data-alt-view="${i}">Ver efecto</button><button class="primary" data-alt-try="${i}">Cargar como borrador</button></div></div>`; }).join('');
   return `<div class="card"><h3>Alternativas del motor</h3><p class="small muted">Cálculo exacto del motor, no una predicción.</p>
     <div style="display:flex;gap:6px;margin-bottom:6px"><select data-alt-fam style="flex:1">${fams.map((f) => `<option ${f === fam ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select><button data-act="alt-find">${hit ? 'Recalcular' : 'Buscar alternativas'}</button></div>${body}</div>`;
 }
@@ -707,7 +711,8 @@ function bind() {
     let el;
     if ((el = g('[data-f2-cap]'))) { F2.capacidad = el.dataset.f2Cap; return render(); }
     if ((el = g('[data-tab]'))) { S.tab = el.dataset.tab; if (S.tab === 'conf' && puedeCap('usuarios')) cargarUsuarios().then(render); return render(); }
-    if ((el = g('[data-week]'))) { S.week = +el.dataset.week; S.sel = null; return render(); }
+    if ((el = g('[data-week]'))) { S.week = +el.dataset.week; S.sel = null; SIDE.tab = null; return render(); }
+    if ((el = g('[data-side-tab]'))) { SIDE.tab = el.dataset.sideTab; return render(); }
     if ((el = g('[data-cajon-q]'))) { CAJON.q = +el.dataset.cajonQ; return render(); }
     if ((el = g('[data-cajon-ir]'))) { S.week = +el.dataset.cajonIr; S.tab = 'cap'; CAJON.on = false; return render(); }
     if ((el = g('[data-gocap]'))) { S.week = +el.dataset.gocap; S.tab = 'cap'; return render(); }
@@ -726,15 +731,15 @@ function bind() {
       return pushOp({ t: 'turnos', line: lid, date: d, turnos: cur + +dl });
     }
     if ((el = g('[data-alt-ir]'))) {
-      const familia = el.dataset.altIr; S.altFam = familia; S.alt = { key: altKey(familia), data: alternativas(cfg, S.week, { familia }) }; return render();
+      const familia = el.dataset.altIr; SIDE.tab = 'alt'; SIDE.on = true; S.altFam = familia; S.alt = { key: altKey(familia), data: alternativas(cfg, S.week, { familia }) }; return render();
     }
     if ((el = g('[data-alert]'))) {
-      SIDE.on = true;
+      SIDE.on = true; SIDE.tab = 'detalle';
       const a = alertasSemana()[+el.dataset.alert];
       if (a) { const pid = a.prod || cfg.products.find((p) => p.linea === a.line)?.id || cfg.products[0].id; S.sel = { prod: pid, date: a.date }; }
       return render();
     }
-    if ((el = g('[data-cell]')) && !g('button,select,input')) { const [p, d] = el.dataset.cell.split('|'); S.sel = { prod: p, date: d }; if (S.tab === 'cap') { SIDE.on = true; CAJON.on = false; } return render(); }
+    if ((el = g('[data-cell]')) && !g('button,select,input')) { const [p, d] = el.dataset.cell.split('|'); S.sel = { prod: p, date: d }; if (S.tab === 'cap') { SIDE.on = true; SIDE.tab = 'detalle'; CAJON.on = false; } return render(); }
     if ((el = g('[data-restore]'))) return restoreVersion(+el.dataset.restore);
     if ((el = g('[data-conf100]'))) { if (sinPermiso('confirmar')) return; try { registrarConf(el.dataset.conf100); } catch (err) { return toast(err.message); } return render(); }
     if ((el = g('[data-confotra]'))) return sinPermiso('confirmar') ? undefined : modalConfOtra(el.dataset.confotra);
@@ -1078,7 +1083,7 @@ function act(a) {
     case 'prev-off': S.prev = null; return render();
     case 'prev-load': { if (blocked()) return; S.ops.push(...S.prev.ops); S.redo = []; S.prev = null; toast('Alternativa en el borrador. Revisa el efecto y aplica con causa.'); return render(); }
     case 'alt-find': {
-      SIDE.on = true;
+      SIDE.on = true; SIDE.tab = 'alt';
       const fam = $('[data-alt-fam]')?.value;
       const data = alternativas(cfg, S.week, { familia: fam });
       S.altFam = data.familia; S.alt = { key: altKey(data.familia), data }; return render();
