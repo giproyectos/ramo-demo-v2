@@ -46,6 +46,11 @@ try {
   await pg.keyboard.press('Escape');
   await pg.click('[data-tab="conf"]');
   ok(!/Usuarios|inicio de sesión/i.test(await txt()), 'Presentación: Configuración sin usuarios ni roles');
+  await pg.setViewportSize({ width: 1280, height: 900 });
+  await pg.click('[data-tab="cap"]'); await pg.waitForTimeout(600);
+  const m = await pg.evaluate(() => { const e = document.querySelector('.card.scroll'); const ths = [...e.querySelectorAll('thead th')].map((x) => x.innerText.trim()); return { cw: e.clientWidth, sw: e.scrollWidth, ths }; });
+  ok(m.sw <= m.cw + 1 && /^D\b/.test(m.ths[7] || '') && /SEMANA/i.test(m.ths[8] || ''), `1.280 px: siete días y columna «Semana» completos (${m.cw}/${m.sw})`);
+  ok((await pg.locator('.layout .side').boundingBox()).y > (await pg.locator('.layout .card.scroll').boundingBox()).y, '1.280 px: el panel de alertas queda debajo de la tabla');
   await entrar('?interno=1&demo=guion');
   ok(await pg.locator('[data-tab="preg"]').count() === 1 && await pg.locator('[data-tab="plantas"]').count() === 1, 'Interno: con ?interno=1 vuelven las dos pestañas');
 } catch (e) { fallos++; console.error('Excepción:', e.message.split('\n').slice(0, 14).join(' | ')); }

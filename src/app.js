@@ -45,7 +45,7 @@ const S = {
   scenarios: [], history: [], versions: [], source: 'Datos de ejemplo',
   ...(loadSaved() || {}),
 };
-// Respuestas de Ramo (D1–D12): se guardan aparte del plan, en este navegador, y sobreviven a «Reiniciar demo».
+// Respuestas de Ramo (D1–D15): se guardan aparte del plan, en este navegador, y sobreviven a «Reiniciar demo».
 const PREG_KEY = 'ramo-preguntas';
 const PREG = (() => { try { return JSON.parse(localStorage.getItem(PREG_KEY) || '{}') || {}; } catch { return {}; } })();
 const guardarPreg = () => { try { localStorage.setItem(PREG_KEY, JSON.stringify(PREG)); } catch {} };
@@ -1158,9 +1158,10 @@ function modalCarga() {
     const cambia = ini !== c0.startDate || n !== c0.nWeeks || cor !== c0.corte;
     try { if (cambia) { const r = reencuadrar(S.cfg, ini, { nWeeks: n, corte: cor }); base = r.c; desc = r; } }
     catch (e) { out.innerHTML = `<ul class="err"><li>${esc(e.message)}</li></ul>`; return; }
-    const { c, errors, diff, pisadas } = parseUpload(hojas, base);
+    const { c, errors, avisos, diff, pisadas } = parseUpload(hojas, base);
     const dn = desc?.descartados, bloquea = errors.some((e) => /^(Hoja .*fila \d+|Configuración resultante)/.test(e));
     out.innerHTML = `${cambia ? `<h3>Nuevo horizonte</h3><p class="small">Semana 1 = ${dshort(ini)}, corte ${dshort(cor)}, ${n} semanas. Lo anterior queda en «Versiones anteriores».${desc.total ? `<br><b>Se descartan ${desc.total} cambios con fecha fuera del nuevo horizonte</b> (necesidad ${dn.necesidad}, órdenes ${dn.ordenes}, calendario ${dn.calendario}, secuencias ${dn.secuencias}, turnos ${dn.turnos}, ajustes ${dn.ajustes}, stock objetivo ${dn.stock}).` : ''}</p>` : ''}
+      ${avisos.length ? `<h3>Avisos (${avisos.length}) · no impiden aplicar</h3><ul class="aviso-carga">${avisos.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
       ${errors.length ? `<h3>Errores (${errors.length})</h3><ul class="err">${errors.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
       ${pisadas.length ? `<h3>Va a pisar ediciones manuales (${pisadas.length})</h3><ul class="err">${pisadas.slice(0, 20).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
       ${S.estado === 1 && S.enviado ? htmlCambiosPlan(cambiosFrenteAEnviado(c)) : ''}

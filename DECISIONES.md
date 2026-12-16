@@ -195,3 +195,14 @@ Solo cambian textos (nombres, formatos, familias, líneas, plantas y cuadrillas)
 - Con «Tomar de la necesidad»: N.º de periodos (3 por defecto), días totales = N × 7 (editables) y los periodos son la necesidad total (cuatro flujos) de la semana del cálculo y las N − 1 siguientes; cada semana recalcula con su propia ventana. Al final del horizonte se usan las semanas que hay y semanas × 7 días; sin necesidad, el objetivo es 0.
 - Modelo de datos: el valor del stock puede llevar `origen` («manual» | «necesidad») y `nPeriodos`; sin esos campos es manual. Los periodos escritos a mano se conservan al cambiar a «necesidad» y volver.
 - Con la pieza A de la Fase 2, «Usar sugerencia» respeta el origen: con «necesidad» solo cambia los días de cobertura.
+
+## Ajustes para presentar a Ramo (16 dic 2026)
+
+- **Motor intacto:** `engine.js` no cambió (huella `7e8b7c727a21`); los casos de `test/oro.test.js`, `caso66.test.js` y `engine.test.js` dan lo mismo.
+- **Chocoramo, lunes:** turnos `[1,3,3,3,3,3,0]` (6:00 a 14:00, 6,3 h). El motor solo produce el día que se necesita, así que con un turno el lunes la necesidad del lunes de Chocoramo (20 % de un día normal) tuvo que bajar; con 35 % la semana 8 quedaba en rojo por el arrastre de la 7. Con 20 % la semana 7 sigue siendo la única en rojo con 73.223 sin cubrir, como en el guion. La carga del lunes de Chocoramo en S1 es 50 %, no más alta que antes: es un supuesto que Ramo debe confirmar.
+- **Nombres genéricos:** Chocoramo Unidad / x5, Bloque, Torta, Ramito, Maíz Picante / Queso / Natural; líneas «Bloques y tortas» y «Maíz». Los identificadores no cambian. La franja «Datos de ejemplo» dice que productos, cantidades, ritmos y turnos son de ejemplo.
+- **Modo presentación** por defecto; `?interno=1` lo apaga. Oculta las dos pestañas internas, la Salida a SAP y el servidor. En modo presentación el rótulo «Supuesto · D1» queda solo como «Supuesto».
+- **IA:** interruptor «Propuestas de la IA · con historial de ejemplo», apagado al abrir, sin la palabra «Fase 2». Cada tarjeta dice «Calculado con el historial de ejemplo de las últimas semanas»; las alternativas dicen «Costo con pesos supuestos». Toda sugerencia pasa por el borrador con vista del efecto (`pushOp` / «Cargar como borrador»).
+- **Carga de Excel:** productos inexistentes se omiten con un aviso («Avisos», no bloquea) y el resto se aplica; los errores de número siguen bloqueando.
+- **Pantalla de 1.280 px:** entre 901 y 1.699 px el panel lateral pasa debajo de la tabla; se ven los siete días y «Semana».
+- **Preguntas nuevas D13–D15** en la pestaña interna.

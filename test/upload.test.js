@@ -40,7 +40,7 @@ test('Carga: los decimales llegan sin multiplicarse por 10', () => {
 
 test('Carga: las fechas fuera del horizonte se avisan y no se pierden en silencio', () => {
   const cfg = buildExample();
-  const { c, errors } = parseUpload({ necesidad: [
+  const { c, avisos: errors } = parseUpload({ necesidad: [
     { producto: 'picante', fecha: START, cantidad: 10, flujo: 'cedi' },
     { producto: 'picante', fecha: '2027-06-01', cantidad: 99, flujo: 'cedi' },
   ] }, cfg);
@@ -98,4 +98,22 @@ test('Ediciones manuales: una carga que las pisa las lista aparte y quita la mar
 
 test('Ediciones manuales: deshacer (no aplicar la operación) no deja marca', () => {
   assert.equal(buildExample().editados, undefined);
+});
+
+test('Carga: un producto que no existe se omite con aviso y el resto se aplica; un error de número sigue bloqueando', () => {
+  const cfg = buildExample();
+  const ok = parseUpload({ necesidad: [
+    { producto: 'picante', fecha: START, cantidad: 777, flujo: 'cedi' },
+    { producto: 'Producto Fantasma', fecha: START, cantidad: 50, flujo: 'cedi' },
+    { producto: 'otro-que-no-esta', fecha: START, cantidad: 60, flujo: 'cedi' },
+  ] }, cfg);
+  assert.deepEqual(ok.errors, []);
+  assert.ok(ok.avisos.some((a) => /Producto Fantasma/.test(a) && /otro-que-no-esta/.test(a) && /se omiten/.test(a)));
+  assert.equal(ok.c.need.picante[START].cedi, 777);
+  assert.ok(ok.diff.length > 0);
+  const mal = parseUpload({ necesidad: [
+    { producto: 'picante', fecha: START, cantidad: -5, flujo: 'cedi' },
+    { producto: 'Producto Fantasma', fecha: START, cantidad: 50, flujo: 'cedi' },
+  ] }, cfg);
+  assert.ok(mal.errors.some((e) => /necesidad, fila 2/.test(e)));
 });

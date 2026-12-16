@@ -51,7 +51,7 @@ export function parseDate(v) {
 
 // sheets: { necesidad, inventario_y_ordenes, ritmos_y_turnos, calendario } (cada una, lista de filas o null)
 export function parseUpload(sheets, cfg) {
-  const errors = [], diff = [], missing = new Set(), c = clone(cfg);
+  const errors = [], avisos = [], diff = [], missing = new Set(), c = clone(cfg);
   const H = cfg.nWeeks * 7, last = addDays(cfg.startDate, H - 1);
   const inHorizon = (d) => { const k = diffDays(cfg.startDate, d); return k >= 0 && k < H; };
   const outside = {};
@@ -169,10 +169,10 @@ export function parseUpload(sheets, cfg) {
   // Segunda red: lo que la configuración resultante tenga de nuevo y no pase la validación (no se culpa al archivo por datos viejos).
   const viejos = new Set(validarCfg(cfg));
   for (const m of validarCfg(c)) if (!viejos.has(m)) errors.push(`Configuración resultante: ${m}`);
-  if (missing.size) errors.unshift(`Productos que no existen (se omiten sus filas): ${[...missing].join(', ')}`);
+  if (missing.size) avisos.unshift(`Productos que no existen en el plan (se omiten sus filas y el resto se carga): ${[...missing].join(', ')}`);
   for (const [hoja, n] of Object.entries(outside))
-    errors.unshift(`Hoja ${hoja}: ${n} fila${n > 1 ? 's' : ''} con fecha fuera de las ${cfg.nWeeks} semanas (${dshort(cfg.startDate)} al ${dshort(last)}); se omite${n > 1 ? 'n' : ''}.`);
+    avisos.unshift(`Hoja ${hoja}: ${n} fila${n > 1 ? 's' : ''} con fecha fuera de las ${cfg.nWeeks} semanas (${dshort(cfg.startDate)} al ${dshort(last)}); se omite${n > 1 ? 'n' : ''}.`);
   const noRate = c.products.filter((p) => !c.lines[p.linea].ritmo).map((p) => p.nombre);
   if (noRate.length) diff.push(`Sin ritmo (se cargan, pero su carga quedará «sin ritmo»): ${noRate.join(', ')}`);
-  return { c, errors, diff, pisadas };
+  return { c, errors, avisos, diff, pisadas };
 }

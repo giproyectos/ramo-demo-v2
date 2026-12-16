@@ -1,4 +1,20 @@
-# Guion de la demo (10 minutos)
+# Guion de la demo
+
+## Orden de la presentación a Ramo (unos 30 minutos)
+
+La demo arranca en **modo presentación**: no muestran la pestaña «Por confirmar con Ramo», la «Confirmación de plantas», la Salida a SAP ni el servidor y los usuarios. Para el trabajo interno se abre con `?interno=1` en la dirección y todo vuelve.
+
+| Bloque | Minutos | Qué se muestra |
+|---|---|---|
+| 1. La semana base | 8 | Capacidad y programación, semana 1 (pasos 1 y 2 de la tabla de abajo): lo que se produce por día, las horas que pide cada producto y la carga del día. Chocoramo trabaja un solo turno el lunes (6:00 a 14:00, 6,3 h). |
+| 2. Cambiar una semana | 7 | El festivo del martes, las alternativas, el borrador y la causa (pasos 2 a 6). Semana 7 con la promoción de Chocoramo. |
+| 3. Propuestas de la IA | 8 | Interruptor «Propuestas de la IA · con historial de ejemplo» (arranca apagado). Cobertura sugerida, capacidad esperada y aviso de ajustes. Decir con claridad que el historial es de ejemplo y que los pesos de costo son supuestos; nada cambia el plan sin pasar por el borrador y su efecto. |
+| 4. Plan y versiones | 4 | Pasar a «Enviado a Distribución», «Ajustado» y «Oficial»; Versiones oficiales y Comparar. |
+| 5. Cargar datos propios | 3 | Cargar archivo (paso 7). Un producto que no exista en el plan se avisa y se omite; el resto se aplica. |
+
+Cierre, para dejar la conversación abierta: **«¿Qué hace tu Excel que esto no hace?»**
+
+## Pasos de la tabla (cifras que sostiene la prueba automática)
 
 Arranque: `npm start` y abrir `http://localhost:8080/?demo=guion`. Esa dirección borra el trabajo guardado en el navegador y parte siempre del paso 1 (el parámetro se quita solo, así que recargar después conserva lo que se vaya haciendo). Para repetir el recorrido, volver a abrir esa dirección.
 
@@ -21,15 +37,16 @@ La app pide un nombre al entrar (sin servidor): escribe el de quien presenta; qu
 ## Datos de ejemplo que sostienen el guion
 
 - S1 sin rojos. El festivo del martes en la línea de Bloques y tortas deja 2.800 unidades sin cubrir; un turno extra el lunes lo resuelve.
+- Chocoramo: un turno el lunes (6:00 a 14:00) y tres de martes a sábado; su necesidad del lunes es el 20 % de un día normal, para que la semana 1 siga en verde.
 - S7: promoción de Chocoramo (+18 %). Faltan unas 73.000 unidades con los turnos normales; extender horas lo resuelve (requiere aprobación). S8 queda en verde.
 
 ## Prueba automática
 
 `npm run test:e2e` recorre estos pasos en un navegador real y verifica el texto clave de cada uno.
 
-## Fase 2 (opcional): propuesta con IA simulada
+## Propuestas de la IA (opcional, apagadas al abrir)
 
-Se enciende con el interruptor de la barra lateral y se apaga con «Reiniciar demo». Todo se calcula en el navegador con una **historia de ejemplo** (no son datos de Ramo); cada pieza lo dice con la etiqueta «Cálculo real · historia de ejemplo».
+Se enciende con el interruptor de la barra lateral y se apaga con «Reiniciar demo». Todo se calcula en el navegador con un **historial de ejemplo** (no son datos de Ramo); cada pieza lo dice con la etiqueta «Calculado con el historial de ejemplo de las últimas semanas». Los pesos de costo de las alternativas se llaman «pesos supuestos» y se editan en Configuración.
 
 1. **Cobertura sugerida:** en el Plan, clic en una cantidad de Maíz Picante; en el panel de la derecha, la tarjeta dice cuántos días de cobertura sugiere el modelo frente a los de hoy. Cambiar el nivel de servicio recalcula; «Usar sugerencia» lo lleva al borrador.
 2. **Capacidad esperada:** en Capacidad y programación, «Esperada». Las semanas que caben con la capacidad nominal pero no con la esperada salen en amarillo con «Cabe, sin margen».

@@ -66,3 +66,11 @@ test('Oro: casos de Fabio (necesidad 400, capacidad 350): 0 en curso → 350 y s
   const r50 = compute(mini(50)).rows.p[0]; assert.equal(Math.round(r50.planned), 350); assert.equal(r50.sinCubrir, 0);
   const r200 = compute(mini(200)).rows.p[0]; assert.equal(Math.round(r200.planned), 200); assert.equal(r200.sinCubrir, 0);
 });
+
+test('Oro: Chocoramo trabaja un solo turno el lunes (6,3 h) y tres de martes a sábado', async () => {
+  const { availability } = await import('../src/engine.js');
+  const c = buildExample();
+  assert.deepEqual(c.lines.choco.turnos, [1, 3, 3, 3, 3, 3, 0]);
+  assert.equal(Math.round(availability(c, 'choco', D(0)) * 10) / 10, 6.3);
+  assert.equal(Math.round(availability(c, 'choco', D(1)) * 10) / 10, 19);
+});

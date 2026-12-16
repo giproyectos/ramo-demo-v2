@@ -35,3 +35,7 @@ npm test         # pruebas del motor de cálculo (Node 20+)
 ## Licencia
 
 Pendiente: GI Proyectos debe definir la licencia del repositorio (SheetJS lleva la suya en `vendor/xlsx.LICENSE`).
+
+## Modo presentación
+
+Por defecto la app oculta lo interno: la pestaña «Por confirmar con Ramo», la «Confirmación de plantas», la Salida a SAP y el servidor con sus usuarios. Con `?interno=1` en la dirección vuelve todo (constante `MODO_PRESENTACION` en `src/app.js`). Las pruebas de interfaz usan `?interno=1`; `node test/e2e/presentacion.mjs` revisa el modo presentación.
