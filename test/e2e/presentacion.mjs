@@ -50,9 +50,9 @@ try {
   // Capa de IA: apagada al abrir, sin nombre pedido, y cada pieza con su leyenda.
   await entrar('?demo=guion');
   ok(await pg.locator('#f-autor').count() === 0, 'Presentación: no pide nombre (queda precargado)');
-  ok(await pg.locator('[data-act="f2"]').getAttribute('aria-checked') === 'false' && await pg.locator('[data-act="cajon"]').isDisabled(), 'IA: arranca apagada y sin «Pregúntale al plan»');
+  ok(await pg.locator('[data-act="f2"]').getAttribute('aria-checked') === 'false' && await pg.locator('[data-act="cajon"]').count() === 0, 'IA: arranca apagada y sin «Pregúntale al plan»');
   await pg.click('[data-tab="conf"]');
-  ok(!/Pesos aprendidos|Umbral para pedir motivo/i.test(await txt()), 'IA apagada: Configuración sin pesos aprendidos ni umbral');
+  ok(!/Pesos aprendidos|Umbral para pedir motivo/i.test(await pg.locator('.sec').first().innerText()), 'IA apagada: Configuración sin pesos aprendidos ni umbral');
   await pg.click('[data-tab="cap"]');
   await pg.click('[data-act="f2"]');
   ok(await pg.locator('[data-act="cajon"]').count() === 1, 'IA encendida: aparece «Pregúntale al plan»');
@@ -80,6 +80,22 @@ try {
   await pg.click('[data-cajon-q="1"]');
   await pg.click('[data-act="cajon-borrador"]');
   ok(/Festivo/i.test(await (await borr()).innerText()), 'Pregúntale al plan: «Cargar como borrador» deja el festivo en el borrador');
+  // Con el festivo ya en el borrador: la pregunta 2 lo dice y las alternativas salen por costo con la frase de los puestos.
+  await pg.click('[data-act="cajon"]'); await pg.click('[data-cajon-q="1"]');
+  const q2 = await pg.locator('[data-cajon-resp]').innerText();
+  ok(/ya está aplicado/.test(q2) && !/→/.test(q2), 'Pregúntale al plan: con el festivo cargado dice «ya está aplicado», sin flecha');
+  await pg.click('[data-act="cajon-cerrar"]');
+  const abrirAlt = async () => { const asa = pg.locator('.side-asa'); if (await asa.getAttribute('aria-expanded') === 'false') await asa.click(); await pg.click('[data-side-tab="alt"]'); await pg.selectOption('[data-alt-fam]', 'Bloques y tortas'); await pg.click('[data-act="alt-find"]'); await pg.waitForTimeout(400); return pg.locator('.side').innerText(); };
+  let ta = await abrirAlt();
+  const costos = [...ta.matchAll(/Costo ([\d.,]+) \(peso (\w+)\)/g)];
+  ok(costos.length >= 3 && costos.every((m) => m[2] === 'aprendido') && costos.map((m) => +m[1].replace(/\./g, '').replace(',', '.')).every((v, k, a) => !k || a[k - 1] <= v), 'Alternativas: salen por costo, de menor a mayor, y dicen «peso aprendido»');
+  ok(/Con tus pesos habituales sigue en el puesto/.test(ta), 'Alternativas: con los pesos aprendidos en uso dice «sigue en el puesto N»');
+  await pg.click('[data-act="side"]').catch(() => {});
+  await pg.click('[data-tab="conf"]'); await pg.click('[data-act="costos-reset"] >> nth=0');
+  await pg.click('[data-tab="cap"]');
+  ta = await abrirAlt();
+  ok(/Con los pesos aprendidos pasaría del puesto \d al \d/.test(ta) && /peso supuesto/.test(ta) && !/peso aprendido\)/.test(ta), 'Alternativas: antes de usar los pesos aprendidos dice «pasaría del puesto X al Y» y «peso supuesto»');
+
   // Motivo en el «¿Seguro?»
   await pg.click('[data-tab="datos"]');
   const celda = pg.locator('[data-need^="picante|2026-12-14"]');
@@ -103,8 +119,19 @@ try {
   await pg.click('[data-tab="cap"]'); await pg.waitForTimeout(600);
   const m = await pg.evaluate(() => { const e = document.querySelector('.card.scroll'); const ths = [...e.querySelectorAll('thead th')].map((x) => x.innerText.trim()); return { cw: e.clientWidth, sw: e.scrollWidth, ths }; });
   ok(m.sw <= m.cw + 1 && /^D\b/.test(m.ths[7] || '') && /SEMANA/i.test(m.ths[8] || ''), `1.280 px: siete días y columna «Semana» completos (${m.cw}/${m.sw})`);
+  for (const w of [1280, 1024]) {
+    await pg.setViewportSize({ width: w, height: 900 }); await pg.click('[data-tab="conf"]'); await pg.waitForTimeout(300);
+    const sw = await pg.evaluate(() => document.documentElement.scrollWidth);
+    ok(sw <= w, `Configuración a ${w} px: la página no tiene desplazamiento horizontal (${sw})`);
+  }
+  await pg.setViewportSize({ width: 1280, height: 900 });
+  let hayPorConfirmar = false;
+  for (const t of ['plan', 'cap', 'datos', 'conf']) { await pg.click(`[data-tab="${t}"]`); if (/por confirmar/i.test(await txt())) hayPorConfirmar = true; }
+  ok(!hayPorConfirmar, 'Presentación: «por confirmar» no aparece en ninguna pestaña');
+  await pg.click('[data-tab="datos"]');
+  ok(/supuesto/i.test(await pg.locator('tr:has-text("Chocoramo Unidad")').first().innerText()), 'Datos de entrada: la necesidad del lunes de Chocoramo lleva «Supuesto»');
   // Panel lateral como cajón: oculto hasta elegir una celda; se abre solo y se cierra con la «×».
-  await pg.reload(); await pg.waitForSelector('.banner'); await pg.click('[data-tab="cap"]');
+  await entrar('?demo=guion'); await pg.setViewportSize({ width: 1280, height: 900 }); await pg.click('[data-tab="cap"]');
   const fuera = async () => (await pg.locator('.layout-cap .side').boundingBox()).x >= 1279;
   ok(await fuera(), '1.280 px: el panel lateral está oculto y la tabla ocupa todo el ancho');
   await pg.locator('[data-cell]').first().click();
@@ -116,6 +143,8 @@ try {
   ok(!(await fuera()), '1.280 px: la pestaña del borde abre el panel');
   await entrar('?interno=1&demo=guion');
   ok(await pg.locator('[data-tab="preg"]').count() === 1 && await pg.locator('[data-tab="plantas"]').count() === 1, 'Interno: con ?interno=1 vuelven las dos pestañas');
+  await pg.click('[data-tab="conf"]');
+  ok(/por confirmar/i.test(await txt()), 'Interno: con ?interno=1 vuelve «(por confirmar)» en Configuración');
 } catch (e) { fallos++; console.error('Excepción:', e.message.split('\n').slice(0, 14).join(' | ')); }
 ok(errs.length === 0, 'sin errores de consola' + (errs.length ? ': ' + errs.join(' | ') : ''));
 await b.close(); srv.close();

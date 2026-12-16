@@ -45,7 +45,7 @@ const S = {
   scenarios: [], history: [], versions: [], source: 'Datos de ejemplo',
   ...(loadSaved() || {}),
 };
-// Respuestas de Ramo (D1–D15): se guardan aparte del plan, en este navegador, y sobreviven a «Reiniciar demo».
+// Respuestas de Ramo (D1–D16): se guardan aparte del plan, en este navegador, y sobreviven a «Reiniciar demo».
 const PREG_KEY = 'ramo-preguntas';
 const PREG = (() => { try { return JSON.parse(localStorage.getItem(PREG_KEY) || '{}') || {}; } catch { return {}; } })();
 const guardarPreg = () => { try { localStorage.setItem(PREG_KEY, JSON.stringify(PREG)); } catch {} };
@@ -164,7 +164,7 @@ function render() {
     <button data-act="roll" title="Cierra la semana 1 y abre una nueva al final del horizonte">Abrir semana siguiente ›</button>
     <div class="ia-rail${F2.on ? ' on' : ''}"><span class="ia-marca">${IA_ICONO}IA</span>
     <button class="f2-switch" role="switch" aria-checked="${F2.on}" data-act="f2" title="Cobertura sugerida, capacidad esperada y aviso de ajustes. Se calculan aquí con un historial de ejemplo de las últimas semanas; nada cambia el plan sin pasar antes por el borrador."><span class="f2-knob"></span>Propuestas de la IA · con historial de ejemplo</button>
-    <button class="f2-preg" data-act="cajon" ${F2.on ? '' : 'disabled tabindex="-1" aria-hidden="true"'}>${IA_ICONO}Pregúntale al plan</button></div>
+    ${F2.on ? `<button class="f2-preg" data-act="cajon">${IA_ICONO}Pregúntale al plan</button>` : '<p class="ia-hint">Enciéndela para ver cobertura sugerida, capacidad esperada y pesos aprendidos.</p>'}</div>
     ${USO.modo === 'local' ? '<button class="reiniciar" data-act="reset" title="Borra el trabajo guardado en este navegador y vuelve a los datos de ejemplo">Reiniciar demo</button>' : ''}
     ${USO.modo === 'servidor' ? `<span class="meta">${esc(USO.usuario.nombre)} · ${ROLES[USO.usuario.rol]}${USO.usuario.planta ? ' · ' + esc(USO.usuario.planta) : ''}${puedeCap('plan') ? '' : puedeCap('datos') ? ' · solo datos de entrada' : puedeCap('confirmar') ? ' · confirma su planta' : ' · solo lectura'} <button data-act="salir">Salir</button></span>` : ''}
     <div class="tabs">
@@ -387,6 +387,7 @@ function capView(sm) {
     body += `<tr><td class="muted">&nbsp;&nbsp;Carga del día</td>${days.map((d, i) => `<td>${loadChip(res.lineDay[lid][a + i])}</td>`).join('')}<td></td></tr>`;
   }
   const al = alertasSemana(), gr = agruparAlertas(res, S.week, al);
+  { const firma = S.week + ':' + gr.map((g) => g.indice).join(','); if (!gr.length) SIDE.firma = null; else if (SIDE.firma !== firma) { SIDE.firma = firma; SIDE.on = true; SIDE.tab = SIDE.tab || 'alertas'; } }
   const detail = S.sel ? cellDetail(S.sel) : '<p class="muted">Haz clic en una celda para ver cómo se calculó.</p>';
   return `<div class="bar">
       <button data-week="${Math.max(0, w - 1)}">‹</button><b>Semana ${w + 1} · del ${dshort(wStart())}</b><button data-week="${Math.min(cfg.nWeeks - 1, w + 1)}">›</button>
@@ -573,15 +574,16 @@ function altCard() {
   let body;
   if (!hit) body = '<p class="muted small">Calcula cambios que mejoren esta semana, con su efecto medido antes de que decidas.</p>';
   else if (!hit.lista.length) body = `<p class="small">No encontré un cambio simple que mejore ${esc(fam)} sin empeorar otras semanas (se probaron ${hit.evaluadas}). Puedes combinar dos cambios, por ejemplo turno y horas extra, o revisar la secuencia a mano.</p>`;
-  else body = `<p class="small muted alt-antes">Hoy: ${ef(hit.base.w)}.</p>` + hit.lista.map((a, i) => {
+  else body = `<p class="small muted alt-antes">Ordenadas por costo, de menor a mayor. Hoy: ${ef(hit.base.w)}.</p>` + [...hit.lista.keys()].sort((x, y) => hit.lista[x].costo.total - hit.lista[y].costo.total || x - y).map((i, pos) => {
+    const a = hit.lista[i];
     const sinC = a.quedan?.length ? `<span class="alt-mal">Queda sin cubrir: ${a.quedan.map((x) => `${esc(x.nombre)} ${N(x.qty)} ${esc(x.unidad)}`).join(', ')}${a.trasladaA?.length ? ` · traslada el faltante a ${a.trasladaA.map(esc).join(', ')}` : ''}</span>` : '<span class="alt-bien">✓ No queda nada sin cubrir</span>';
     return `<div class="alt2 ${a.resuelve ? 'ok' : 'parcial'}">
-      <div class="alt2-top"><span class="alt2-letra">${'ABCDEFGH'[i] || i + 1}</span><div class="alt2-tit"><b>${esc(a.titulo)}</b><span class="small muted">${esc(a.detalle)}</span></div><span class="chip ${a.resuelve ? 'verde' : 'amarillo'}">${a.resuelve ? 'Lo resuelve' : 'Mejora'}</span></div>
+      <div class="alt2-top"><span class="alt2-letra">${'ABCDEFGH'[pos] || pos + 1}</span><div class="alt2-tit"><b>${esc(a.titulo)}</b><span class="small muted">${esc(a.detalle)}</span></div><span class="chip ${a.resuelve ? 'verde' : 'amarillo'}">${a.resuelve ? 'Lo resuelve' : 'Mejora'}</span></div>
       <div class="alt2-res small">Después: ${ef(a.despues)}<br>${sinC}</div>
-      <div class="alt2-meta small"><span class="chip sinritmo">${ALT_TIPOS[a.tipo]}</span>${a.requiereAprobacion ? '<span class="chip rojo">requiere aprobación</span>' : ''}<span class="muted">Costo ${N(a.costo.total)} (peso supuesto)</span></div>
+      <div class="alt2-meta small"><span class="chip sinritmo">${ALT_TIPOS[a.tipo]}</span>${a.requiereAprobacion ? '<span class="chip rojo">requiere aprobación</span>' : ''}<span class="muted">Costo ${N(a.costo.total)} (peso ${pesosAprendidosEnUso() ? 'aprendido' : 'supuesto'})</span></div>
       ${(a.criterios || []).length ? `<div class="alt2-crit small muted">${a.criterios.map((c) => esc(c.nombre)).join(' · ')}</div>` : ''}
       ${rangoHabitual(hit.lista, i)}
-      <details class="small"><summary>Cómo se calculó el costo</summary>${H1(a.costo.extra)} h extra, ${H1(a.costo.sinCubrir)} h sobre la capacidad, ${a.costo.adelantado} días adelantados, ${a.costo.secuencia} cambio${a.costo.secuencia === 1 ? '' : 's'} de secuencia · ${a.ops.length} cambio${a.ops.length === 1 ? '' : 's'}. Los pesos son supuestos y se editan en Configuración.</details>
+      <details class="small"><summary>Cómo se calculó el costo</summary>${H1(a.costo.extra)} h extra, ${H1(a.costo.sinCubrir)} h sobre la capacidad, ${a.costo.adelantado} días adelantados, ${a.costo.secuencia} cambio${a.costo.secuencia === 1 ? '' : 's'} de secuencia · ${a.ops.length} cambio${a.ops.length === 1 ? '' : 's'}. ${pesosAprendidosEnUso() ? 'Son los pesos aprendidos de las decisiones de ejemplo; se cambian en Configuración.' : 'Los pesos son supuestos y se editan en Configuración.'}</details>
       <div class="alt2-acts"><button data-alt-view="${i}">Ver efecto</button><button class="primary" data-alt-try="${i}">Cargar como borrador</button></div></div>`; }).join('');
   return `<div class="card"><h3>Alternativas del motor</h3><p class="small muted">Cálculo exacto del motor, no una predicción.</p>
     <div style="display:flex;gap:6px;margin-bottom:6px"><select data-alt-fam style="flex:1">${fams.map((f) => `<option ${f === fam ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select><button data-act="alt-find">${hit ? 'Recalcular' : 'Buscar alternativas'}</button></div>${body}</div>`;
@@ -615,7 +617,7 @@ function datosView() {
   for (const p of cfg.products) {
     if (p.familia !== last) { last = p.familia; rows += `<tr class="fam"><td colspan="9">${esc(p.familia)}</td></tr>`; }
     const tot = days.reduce((s, _, i) => s + res.rows[p.id][a + i].need, 0);
-    rows += `<tr><td>${esc(p.nombre)} <span class="muted small">${esc(p.unidadCom || '')}</span></td>${days.map((d, i) => `<td><input type="text" inputmode="decimal" data-need="${p.id}|${d}"${ed(`need|${p.id}|${d}|${fl}`)} value="${fnum(res.rows[p.id][a + i].flows[fl])}">${cfg.motivos?.[`need|${p.id}|${d}|${fl}`] ? `<div class="muted small mot-dato">Motivo: ${esc(cfg.motivos[`need|${p.id}|${d}|${fl}`])}</div>` : ''}</td>`).join('')}<td><b>${N(tot)}</b></td></tr>`;
+    rows += `<tr><td>${esc(p.nombre)} <span class="muted small">${esc(p.unidadCom || '')}</span></td>${days.map((d, i) => `<td><input type="text" inputmode="decimal" data-need="${p.id}|${d}"${ed(`need|${p.id}|${d}|${fl}`)} value="${fnum(res.rows[p.id][a + i].flows[fl])}">${cfg.motivos?.[`need|${p.id}|${d}|${fl}`] ? `<div class="muted small mot-dato">Motivo: ${esc(cfg.motivos[`need|${p.id}|${d}|${fl}`])}</div>` : ''}${p.linea === 'choco' && i === 0 && !cfg.editados?.[`need|${p.id}|${d}|${fl}`] ? `<div class="mot-dato">${supuesto('D16')}</div>` : ''}</td>`).join('')}<td><b>${N(tot)}</b></td></tr>`;
   }
   const ords = cfg.products.flatMap((p) => (cfg.orders[p.id] || []).map((o) => ({ p, o }))).sort((x, y) => x.o.date.localeCompare(y.o.date));
   const last0 = addDays(cfg.startDate, cfg.nWeeks * 7 - 1);
@@ -650,8 +652,8 @@ function confView() {
   const c = S.cfg;
   return `<div class="sec">
   <h2>Productos y líneas</h2>
-  <table><thead><tr><th>Producto</th><th>Familia</th><th>Plantilla según Ramo (secuencia)</th><th>Línea</th><th>Factor a unidad productiva</th><th>Prioridad</th></tr></thead><tbody>
-  ${c.products.map((p) => `<tr><td>${esc(p.nombre)}</td><td>${esc(p.familia)}</td><td>${p.plantilla} <span class="muted small">(por confirmar)</span></td><td>${esc(c.lines[p.linea].nombre)}</td>
+  <table><thead><tr><th>Producto</th><th>Familia</th><th>Plantilla (secuencia)</th><th>Línea</th><th title="Factor a unidad productiva">Factor</th><th>Prioridad</th></tr></thead><tbody>
+  ${c.products.map((p) => `<tr><td>${esc(p.nombre)}</td><td>${esc(p.familia)}</td><td>${p.plantilla}${MODO_PRESENTACION ? '' : ' <span class="muted small">(por confirmar)</span>'}</td><td>${esc(c.lines[p.linea].nombre)}</td>
     <td><input type="number" step="any" value="${p.factor}" data-cfg="factor|${p.id}"></td><td><input type="number" value="${p.prioridad}" data-cfg="prioridad|${p.id}"></td></tr>`).join('')}</tbody></table>
   <table style="margin-top:10px"><thead><tr><th>Línea</th><th>Ritmo (por hora)</th><th>Unidad</th><th>Horas por turno</th><th>Cuadrilla</th><th>Planta</th><th>Turnos L M X J V S D</th></tr></thead><tbody>
   ${Object.entries(c.lines).map(([id, l]) => `<tr><td>${esc(l.nombre)}</td><td><input type="number" step="any" value="${l.ritmo ?? ''}" placeholder="sin ritmo" data-cfg="ritmo|${id}"></td><td>${l.unidad}</td><td>${l.horasTurno}</td><td><input value="${esc(l.cuadrilla)}" data-cfg="cuadrilla|${id}" style="width:150px" title="Si dos líneas llevan el mismo nombre, comparten cuadrilla: la app avisa cuando las dos trabajan a la vez"></td><td><input value="${esc(l.planta || l.nombre)}" data-cfg="planta|${id}" style="width:150px"></td><td>${l.turnos.join(' · ')}</td></tr>`).join('')}</tbody></table>
@@ -976,11 +978,18 @@ function modalPesosAprendidos() {
   }, 'Usar pesos');
 }
 // Línea «con tus pesos habituales esta alternativa pasa del puesto X al Y», comparando pesos supuestos y aprendidos.
+function pesosAprendidosEnUso() {
+  const ap = F2.on ? APR() : null; if (!ap) return false;
+  const c = costosDe(cfg);
+  return PESOS_NOMBRE.every(([k]) => Math.abs((c[k] ?? NaN) - ap.pesos[k]) < 1e-9);
+}
 function rangoHabitual(lista, i) {
   const ap = F2.on ? APR() : null; if (!ap) return '';
   const rank = (w) => { const o = lista.map((a, j) => [costoConPesos(a.costo, w), j]).sort((x, y) => x[0] - y[0] || x[1] - y[1]); return o.findIndex((x) => x[1] === i) + 1; };
-  const antes = rank(COSTOS), ahora = rank(ap.pesos);
-  return `<div class="small f2-card">${antes === ahora ? `Con tus pesos habituales sigue en el puesto ${ahora}.` : `Con tus pesos habituales, esta alternativa pasa del puesto ${antes} al ${ahora}.`} ${ETIQUETA_DEC}</div>`;
+  const ahora = rank(ap.pesos);
+  if (pesosAprendidosEnUso()) return `<div class="small f2-card">Con tus pesos habituales sigue en el puesto ${ahora}. ${ETIQUETA_DEC}</div>`;
+  const antes = rank(costosDe(cfg));
+  return antes === ahora ? '' : `<div class="small f2-card">Con los pesos aprendidos pasaría del puesto ${antes} al ${ahora}. ${ETIQUETA_DEC}</div>`;
 }
 
 // ---------------- Pieza F: «Pregúntale al plan» ----------------
@@ -1014,6 +1023,14 @@ function respuestaPlan(q) {
       <p class="small">Orden de prioridad en ${lineas.map((l) => esc(cfg.lines[l].nombre)).join(', ')}: ${cfg.products.filter((p) => lineas.includes(p.linea)).sort((m, n) => m.prioridad - n.prioridad).map((p) => `${esc(p.nombre)} (${p.prioridad})`).join(' → ')}.</p>${verEnTabla(w)}`;
   }
   if (q === 1) {
+    const dia = addDays(wStart(), 1), ya = (cfg.calendar || []).some((e) => e.date === dia && e.tipo === 'festivo' && (e.line === CAJON.linea || e.line === '*' || CAJON.linea === '*'));
+    const selLinea = (lineasOpc) => `<select data-cajon-linea>${lineasOpc.map(([k, n]) => `<option value="${k}" ${k === CAJON.linea ? 'selected' : ''}>${esc(cfg.lines[k]?.nombre || n)}</option>`).join('')}</select>`;
+    if (ya) {
+      const sa = weekSummary(resNom, S.week), sc0 = sinCubrirPorProducto(resNom, S.week);
+      const lineas0 = [['bloques', 'Bloques y tortas'], ...Object.entries(cfg.lines).filter(([k]) => k !== 'bloques').map(([k, l]) => [k, l.nombre]), ['*', 'Todas las líneas']];
+      return `<p>El <b>martes ${dshort(dia)}</b> en ${selLinea(lineas0)}: <b>ese festivo ya está aplicado</b>.</p>
+        <ul><li>Sin cubrir: <b>${N(Math.round(sa.unmet))}</b></li><li>Horas sobre la capacidad: <b>${H1(sa.over)}</b></li>${sc0.length ? `<li>Queda sin cubrir: ${sc0.map((x) => `${esc(x.nombre)} ${N(x.qty)} ${esc(x.unidad)}`).join(', ')}</li>` : ''}</ul>${verEnTabla(S.week)}`;
+    }
     const ops = cajonOps(), antes = weekSummary(resNom, S.week), despues = weekSummary(compute(applyOps(cfg, ops)), S.week), rd = compute(applyOps(cfg, ops));
     const sc = sinCubrirPorProducto(rd, S.week);
     const lineas = [['bloques', 'Bloques y tortas'], ...Object.entries(cfg.lines).filter(([k]) => k !== 'bloques').map(([k, l]) => [k, l.nombre]), ['*', 'Todas las líneas']];

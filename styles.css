@@ -458,3 +458,21 @@ table.preg textarea{font:inherit}
 .alt2 .f2-card{margin:8px 0 0}
 .alt2-acts{display:flex;gap:8px;margin-top:10px}
 .alt2-acts button{flex:1;white-space:normal}
+
+/* Configuración: cada tabla se desplaza sola si no cabe, y la página nunca. */
+.sec>table{display:block;max-width:100%;overflow-x:auto}
+.sec>table th,.sec>table td{padding:6px 7px}
+
+/* Cuadro de la IA en el riel: del alto de su contenido y con un interruptor más grande. */
+.ia-rail .f2-switch{padding:12px 10px;font-size:15px;font-weight:800;gap:12px;border-width:2px}
+.ia-rail .f2-switch .f2-knob{width:46px;height:24px}
+.ia-rail .f2-switch .f2-knob::after{width:16px;height:16px}
+.ia-rail .f2-switch[aria-checked="true"] .f2-knob::after{left:23px}
+.ia-hint{margin:8px 2px 0;font-size:12.5px;line-height:1.35;color:var(--sobre-tinta)}
+/* Margen inferior: la barra de borrador no tapa las últimas filas. */
+.layout{padding-bottom:128px!important}
+@media (min-width:901px) and (max-width:1699px){.layout-cap{padding-right:56px!important}}
+.ia-rail .f2-switch{font-size:13.5px}
+.ia-rail .f2-switch .f2-knob{width:40px;height:22px}
+.ia-rail .f2-switch .f2-knob::after{width:14px;height:14px}
+.ia-rail .f2-switch[aria-checked="true"] .f2-knob::after{left:20px}

@@ -1,4 +1,4 @@
-// Lo que hay que confirmar con Ramo (D1–D15). Puro: sin acceso al navegador.
+// Lo que hay que confirmar con Ramo (D1–D16). Puro: sin acceso al navegador.
 export const PREGUNTAS = [
   ['D1', '¿La cobertura se mide con una ventana de días o con el reparto parejo / por cobertura del sistema actual?', 'Las alternativas están construidas sobre la ventana de cobertura. Si Producción prefiere el reparto del sistema actual, hay que rehacerlas.'],
   ['D2', '¿Tienen un archivo real de necesidad, inventario y órdenes de una semana, y el Excel que Miguel envía a Distribución?', 'Define el formato de carga y el de exportación. Hoy ambos son provisionales.'],
@@ -15,6 +15,7 @@ export const PREGUNTAS = [
   ['D13', '¿Lo que se produce un día cubre la necesidad de ese mismo día?', 'Hoy el cálculo asume que sí: cada producción cubre la necesidad del día en que corre. Si no es así, hay que mover cuándo se cuenta lo producido.'],
   ['D14', 'Para el stock objetivo por cobertura, ¿los días del periodo son hábiles o calendario?', 'Cambia el cálculo de los días de cobertura y el stock objetivo de cada semana.'],
   ['D15', '¿Qué criterio decide qué producto se sacrifica cuando no cabe?', 'Hoy se recorta el de menor prioridad que corre ese día en la línea. Otro criterio cambia la sugerencia de recorte y las alternativas.'],
+  ['D16', '¿Cuál es la necesidad típica del lunes de Chocoramo si ese día corre un solo turno?', 'Hoy es el 20 % de un día normal, un supuesto que no viene de Ramo; con otro valor la semana 1 de Chocoramo puede pasar a rojo.'],
 ];
 export const CODIGOS = PREGUNTAS.map((p) => p[0]);
 

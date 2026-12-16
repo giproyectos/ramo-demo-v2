@@ -42,7 +42,7 @@ const PATRONES = [
 ];
 
 // Doce decisiones de ejemplo sobre alternativas (pieza C). Cada alternativa: horas extra, horas sobre la capacidad, días de inventario adelantado y cambios de secuencia.
-// Están inventadas para que quien decide evite adelantar inventario algo más de lo que dice el supuesto y tolere algo más de horas extra.
+// Están inventadas para que quien decide evite adelantar inventario algo más de lo que dice el supuesto y prefiera quedar algo más corto antes que pagar tantas horas extra: con esos pesos, en el festivo del martes la alternativa «Correr Bloque también el jueves» pasa por delante de «Extender horas».
 const SITUACIONES = [
   'Festivo del martes en Bloques y tortas', 'Avería de máquina en Chocoramo el jueves', 'Promoción de Chocoramo en una semana',
   'Parada de aseo profundo en Maíz', 'Pedido especial de Torta', 'Poca gente disponible el sábado en Chocoramo',
@@ -50,12 +50,20 @@ const SITUACIONES = [
   'Necesidad alta de Ramito el viernes', 'Orden de Maíz Picante que llega tarde', 'Semana corta por mantenimiento',
 ];
 const ALTS = [
-  [[0, 0, 7, 3], [2.5, 1, 7, 3], [0, 1, 7, 0]], [[4, 0, 14, 3], [2.5, 0, 14, 0], [0, 2, 7, 0]], [[0, 3, 0, 3], [2.5, 1, 0, 1], [4, 0, 0, 0]],
-  [[3, 0, 14, 1], [4, 1, 7, 2], [0, 1, 0, 2]], [[0, 0, 0, 0], [4, 3, 0, 1], [5, 0, 7, 3]], [[5, 0, 14, 0], [5, 0, 7, 0], [2.5, 0, 0, 1]],
-  [[2.5, 0, 14, 0], [2, 0, 0, 0], [2, 0, 7, 1]], [[2, 0, 7, 3], [4, 1, 7, 0], [2, 3, 7, 2]], [[2.5, 0, 7, 0], [2.5, 2, 7, 1], [3, 0, 7, 0]],
-  [[2, 3, 0, 0], [4, 0, 7, 2], [0, 0, 7, 3]], [[3, 0, 0, 2], [2.5, 1, 0, 3], [0, 0, 14, 0]], [[4, 2, 0, 0], [1, 0, 14, 2], [2, 3, 7, 0]],
+  [[5, 3, 14, 1], [1, 0, 0, 0], [0, 0, 0, 2]],
+  [[3, 0, 14, 2], [5, 1, 0, 2], [2, 3, 14, 0]],
+  [[1, 0, 7, 3], [5, 0, 7, 0], [5, 0, 7, 3]],
+  [[3, 0, 0, 0], [0, 0, 0, 0], [4, 2, 7, 0]],
+  [[4, 0, 0, 1], [2, 0, 0, 3], [2, 2, 7, 1]],
+  [[1, 1, 0, 2], [5, 0, 7, 3], [4, 0, 0, 1]],
+  [[2, 0, 14, 3], [0, 0, 7, 0], [5, 1, 0, 0]],
+  [[1, 2, 14, 0], [0, 0, 0, 1], [1, 0, 14, 3]],
+  [[0, 0, 14, 1], [0, 0, 0, 2], [3, 0, 14, 1]],
+  [[2.5, 2, 0, 0], [2.5, 3, 14, 0], [4, 0, 14, 0]],
+  [[4, 3, 0, 1], [0, 3, 0, 0], [1, 0, 14, 2]],
+  [[3, 1, 0, 1], [3, 2, 14, 3], [5, 0, 14, 0]],
 ];
-const ELEGIDAS = [0, 1, 2, 2, 0, 2, 1, 0, 2, 2, 0, 1];
+const ELEGIDAS = [1, 1, 0, 1, 1, 2, 1, 1, 1, 0, 2, 0];
 export const DECISIONES = SITUACIONES.map((situacion, i) => ({
   situacion, elegida: ELEGIDAS[i],
   alternativas: ALTS[i].map(([extra, sinCubrir, adelantado, secuencia], j) => ({ nombre: 'ABC'[j], extra, sinCubrir, adelantado, secuencia })),
