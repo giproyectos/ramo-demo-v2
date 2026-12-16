@@ -7,19 +7,19 @@ const CHOCO_FACTOR = [1, 1, 1.02, 1, 0.98, 1.03, 1.18, 1, 1, 1.02, 1, 1.04, 1]; 
 
 export function buildExample() {
   const products = [
-    { id: 'choco-u', nombre: 'Chocoramo fracción x 65 g', familia: 'Chocoramo', formato: 'Fracción 65 g', factor: 1, linea: 'choco', prioridad: 2, dias: [0, 1, 2, 3, 4, 5], plantilla: 'Única', unidadCom: 'unidades' },
-    { id: 'choco-x5', nombre: 'Chocoramo paquete x 5', familia: 'Chocoramo', formato: 'Paquete x5', factor: 5, linea: 'choco', prioridad: 1, dias: [0, 1, 2, 3, 4, 5], plantilla: 'Única', unidadCom: 'paquetes' },
-    { id: 'bloque', nombre: 'Ponqué Ramo Tradicional x 230 g', familia: 'Ponqués', formato: 'Tradicional 230 g', factor: 1, linea: 'bloques', prioridad: 1, dias: [0, 1], plantilla: 'Compartida', unidadCom: 'unidades' },
-    { id: 'torta', nombre: 'Ponqué Gala Natural x 60 g', familia: 'Ponqués', formato: 'Gala 60 g', factor: 1, linea: 'bloques', prioridad: 2, dias: [2, 3], plantilla: 'Compartida', unidadCom: 'unidades' },
-    { id: 'ramito', nombre: 'Gansito x 37 g', familia: 'Ponqués', formato: 'Gansito 37 g', factor: 1, linea: 'bloques', prioridad: 3, dias: [4, 5], plantilla: 'Compartida', unidadCom: 'unidades' },
-    { id: 'picante', nombre: 'Tostacos Picante 200 g', familia: 'Pasabocas', formato: 'Picante 200 g', factor: 1, linea: 'maiz', prioridad: 1, dias: [0, 1, 2], plantilla: 'Única', unidadCom: 'kg' },
-    { id: 'queso', nombre: 'Tostacos Picante 12 x 25 g', familia: 'Pasabocas', formato: 'Picante 12x25 g', factor: 1, linea: 'maiz', prioridad: 2, dias: [3], plantilla: 'Única', unidadCom: 'kg' },
-    { id: 'natural', nombre: 'Ramo Achiras 6 x 17 g', familia: 'Pasabocas', formato: 'Achiras 6x17 g', factor: 1, linea: 'maiz', prioridad: 3, dias: [4, 5], plantilla: 'Única', unidadCom: 'kg' },
+    { id: 'choco-u', nombre: 'Chocoramo Unidad', familia: 'Chocoramo', formato: 'Unidad', factor: 1, linea: 'choco', prioridad: 2, dias: [0, 1, 2, 3, 4, 5], plantilla: 'Única', unidadCom: 'unidades' },
+    { id: 'choco-x5', nombre: 'Chocoramo x5', familia: 'Chocoramo', formato: 'x5', factor: 5, linea: 'choco', prioridad: 1, dias: [0, 1, 2, 3, 4, 5], plantilla: 'Única', unidadCom: 'paquetes' },
+    { id: 'bloque', nombre: 'Bloque', familia: 'Bloques y tortas', formato: 'Bloque', factor: 1, linea: 'bloques', prioridad: 1, dias: [0, 1], plantilla: 'Compartida', unidadCom: 'unidades' },
+    { id: 'torta', nombre: 'Torta', familia: 'Bloques y tortas', formato: 'Torta', factor: 1, linea: 'bloques', prioridad: 2, dias: [2, 3], plantilla: 'Compartida', unidadCom: 'unidades' },
+    { id: 'ramito', nombre: 'Ramito', familia: 'Bloques y tortas', formato: 'Ramito', factor: 1, linea: 'bloques', prioridad: 3, dias: [4, 5], plantilla: 'Compartida', unidadCom: 'unidades' },
+    { id: 'picante', nombre: 'Maíz Picante', familia: 'Maíz', formato: 'Picante', factor: 1, linea: 'maiz', prioridad: 1, dias: [0, 1, 2], plantilla: 'Única', unidadCom: 'kg' },
+    { id: 'queso', nombre: 'Maíz Queso', familia: 'Maíz', formato: 'Queso', factor: 1, linea: 'maiz', prioridad: 2, dias: [3], plantilla: 'Única', unidadCom: 'kg' },
+    { id: 'natural', nombre: 'Maíz Natural', familia: 'Maíz', formato: 'Natural', factor: 1, linea: 'maiz', prioridad: 3, dias: [4, 5], plantilla: 'Única', unidadCom: 'kg' },
   ];
   const lines = {
     choco: { nombre: 'Chocoramo', planta: 'Planta Chocoramo', unidad: 'u', ritmo: 29000, horasTurno: 6.3333, cuadrilla: 'Cuadrilla Chocoramo', turnos: [3, 3, 3, 3, 3, 3, 0] },
-    bloques: { nombre: 'Ponqués', planta: 'Planta Ponqués', unidad: 'u', ritmo: 400, horasTurno: 8, cuadrilla: 'Cuadrilla ponqués', turnos: [1, 2, 1, 2, 1, 2, 0] },
-    maiz: { nombre: 'Pasabocas', planta: 'Planta Pasabocas', unidad: 'kg', ritmo: 620, horasTurno: 8, cuadrilla: 'Cuadrilla pasabocas', turnos: [1, 1, 1, 1, 1, 1, 0] },
+    bloques: { nombre: 'Bloques y tortas', planta: 'Planta Bloques', unidad: 'u', ritmo: 400, horasTurno: 8, cuadrilla: 'Cuadrilla bloques', turnos: [1, 2, 1, 2, 1, 2, 0] },
+    maiz: { nombre: 'Maíz', planta: 'Planta Maíz', unidad: 'kg', ritmo: 620, horasTurno: 8, cuadrilla: 'Cuadrilla maíz', turnos: [1, 1, 1, 1, 1, 1, 0] },
   };
   const daily = {
     'choco-u': (w, d) => 260000 * (d === 6 ? 0.15 : 1) * CHOCO_FACTOR[w],

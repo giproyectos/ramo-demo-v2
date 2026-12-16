@@ -15,15 +15,15 @@ test('Oro: la fecha del demo es el lunes 14 de diciembre de 2026 y el martes 15 
   assert.equal(D(1), '2026-12-15');
 });
 
-test('Oro: Ponqué Ramo Tradicional x 230 g, 1.000 = 2,5 h / 31 % y 5.000 = 12,5 h / 78 %', () => {
+test('Oro: Bloque, 1.000 = 2,5 h / 31 % y 5.000 = 12,5 h / 78 %', () => {
   const c = buildExample(), res = compute(c);
-  assert.equal(c.products.find((p) => p.id === PONQUE).nombre, 'Ponqué Ramo Tradicional x 230 g');
+  assert.equal(c.products.find((p) => p.id === PONQUE).nombre, 'Bloque');
   assert.deepEqual(uso(res).slice(0, 2), [31, 78]);
   assert.equal(Math.round(res.lineDay.bloques[0].req * 10) / 10, 2.5);
   assert.equal(Math.round(res.lineDay.bloques[1].req * 10) / 10, 12.5);
 });
 
-test('Oro: martes festivo en Ponqués, 188 %, caben 3.200 y saldos −800 / −1.800 / −2.800', () => {
+test('Oro: martes festivo en Bloques y tortas, 188 %, caben 3.200 y saldos −800 / −1.800 / −2.800', () => {
   const res = compute(applyOps(buildExample(), [festivo(1, 'bloques')]));
   assert.equal(uso(res)[0], 188);
   assert.equal(Math.round(res.rows[PONQUE][0].effective), 3200);
@@ -37,17 +37,17 @@ test('Oro: festivo más lunes con 2 turnos, 94 % y todo cubierto', () => {
   assert.ok(saldos(res, PONQUE).every((s) => s >= 0));
 });
 
-test('Oro: solo la semana 7 no cabe y deja 73.223 de Chocoramo fracción x 65 g sin cubrir', () => {
+test('Oro: solo la semana 7 no cabe y deja 73.223 de Chocoramo Unidad sin cubrir', () => {
   const c = buildExample(), res = compute(c);
   const rojas = Array.from({ length: c.nWeeks }, (_, w) => w).filter((w) => weekSummary(res, w).estado === 'nocabe');
   assert.deepEqual(rojas, [6]);
   const s = sinCubrirPorProducto(res, 6);
   assert.equal(s.length, 1);
-  assert.equal(s[0].nombre, 'Chocoramo fracción x 65 g');
+  assert.equal(s[0].nombre, 'Chocoramo Unidad');
   assert.equal(Math.round(s[0].qty), 73223);
 });
 
-test('Oro: stock objetivo — Tostacos Picante 200 g por cobertura 2.443 en la semana 1; Tostacos Picante 12 x 25 g fijo 300', () => {
+test('Oro: stock objetivo — Maíz Picante por cobertura 2.443 en la semana 1; Maíz Queso fijo 300', () => {
   const c = buildExample();
   assert.equal(stockObjetivo(c, 'picante', START), 2443);
   assert.equal(stockObjetivo(c, 'queso', START), 300);

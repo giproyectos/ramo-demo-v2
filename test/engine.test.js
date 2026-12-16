@@ -123,7 +123,7 @@ test('Festivo el lunes marca a Chocoramo, Bloque y Picante y a nadie más', () =
 
 test('Invertir el maíz mueve los sabores y no cambia los turnos', () => {
   const cfg = buildExample();
-  const a = applyOps(cfg, [{ t: 'invert', familia: 'Pasabocas', week: START }]);
+  const a = applyOps(cfg, [{ t: 'invert', familia: 'Maíz', week: START }]);
   const days = (id) => { const s = scheduleSet(a, id); return [...Array(7).keys()].filter((i) => s.has(D(i))); };
   assert.deepEqual(days('natural'), [0, 1]);
   assert.deepEqual(days('queso'), [2]);
@@ -135,7 +135,7 @@ test('Invertir el maíz mueve los sabores y no cambia los turnos', () => {
 test('Deshacer devuelve exactamente al estado anterior', () => {
   const cfg = buildExample();
   const snap = JSON.stringify(cfg);
-  const ops = [{ t: 'move', prod: 'bloque', from: D(1), to: D(3) }, { t: 'invert', familia: 'Pasabocas', week: START }];
+  const ops = [{ t: 'move', prod: 'bloque', from: D(1), to: D(3) }, { t: 'invert', familia: 'Maíz', week: START }];
   const conAmbos = JSON.stringify(compute(applyOps(cfg, ops)));
   const sinElUltimo = JSON.stringify(compute(applyOps(cfg, ops.slice(0, 1))));
   assert.equal(JSON.stringify(cfg), snap); // aplicar cambios no modifica la configuración original
@@ -154,7 +154,7 @@ test('Intercambiar dos días intercambia todas las filas', () => {
 });
 
 test('Vigencia: las operaciones se repiten semana a semana', () => {
-  const ops = repeatOps([{ t: 'invert', familia: 'Pasabocas', week: START }, { t: 'adjust', prod: 'bloque', date: D(0), delta: 5, motivo: 'x' }], 3);
+  const ops = repeatOps([{ t: 'invert', familia: 'Maíz', week: START }, { t: 'adjust', prod: 'bloque', date: D(0), delta: 5, motivo: 'x' }], 3);
   assert.equal(ops.filter((o) => o.t === 'invert').length, 3);
   assert.equal(ops.filter((o) => o.t === 'adjust').length, 1);
   assert.equal(ops[2].week, addDays(START, 14));
@@ -162,7 +162,7 @@ test('Vigencia: las operaciones se repiten semana a semana', () => {
 
 test('Alerta: cuadrilla en dos líneas y regla de día no permitido', () => {
   const cfg = buildExample();
-  cfg.lines.maiz.cuadrilla = 'Cuadrilla ponqués'; // comparten cuadrilla
+  cfg.lines.maiz.cuadrilla = 'Cuadrilla bloques'; // comparten cuadrilla
   cfg.rules = [{ tipo: 'dia_no_permitido', prod: 'queso', dia: 3 }];
   const al = alerts(compute(cfg), 0);
   assert.ok(al.some((a) => a.tipo === 'cuadrilla'));

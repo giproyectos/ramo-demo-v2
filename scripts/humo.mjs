@@ -33,9 +33,9 @@ async function recorrido(f2) {
     await pg.goto(URL0 + '?demo=guion'); await pg.waitForSelector('.banner'); await pg.fill('#f-autor', 'Ana Prueba'); await pg.click('#m-ok');
     if (f2) { await pg.click('[data-act="f2"]'); ok((await pg.locator('[data-act="f2"]').getAttribute('aria-checked')) === 'true', `${et}: el interruptor queda encendido`); }
     else ok((await pg.locator('[data-act="f2"]').getAttribute('aria-checked')) === 'false', `${et}: arranca apagada`);
-    // festivo del martes en Ponqués
+    // festivo del martes en Bloques y tortas
     await pg.click('[data-tab="cap"]'); await pg.click('[data-act="parada"]'); await pg.fill('#f-date', '2026-12-15'); await pg.selectOption('#f-line', 'bloques'); await pg.click('#m-ok');
-    await pg.selectOption('[data-alt-fam]', 'Ponqués'); await pg.click('[data-act="alt-find"]'); await pg.locator('[data-alt-try]').first().click();
+    await pg.selectOption('[data-alt-fam]', 'Bloques y tortas'); await pg.click('[data-act="alt-find"]'); await pg.locator('[data-alt-try]').first().click();
     await pg.click('[data-act="apply"]'); await pg.selectOption('#f-causa', 'Avería de máquina'); await pg.click('#m-ok');
     ok((await pg.locator('.draft.empty').count()) === 1, `${et}: alternativa aplicada con causa`);
     if (f2) {
@@ -62,7 +62,7 @@ async function recorrido(f2) {
     const usados = await pg.locator('[data-so-usados]').innerText();
     ok(/Periodos usados: 5\.600, 5\.600, 5\.712/.test(usados), `${et}: «${usados}»`);
     ok(/Objetivo por cobertura: 2\.416/.test((await pg.locator('.side').innerText()).replace(/\s+/g, ' ')), `${et}: objetivo 2.416 tomando los periodos de la necesidad`);
-    if (f2) { // pieza A sobre el plan: elegir una celda de Tostacos Picante 200 g
+    if (f2) { // pieza A sobre el plan: elegir una celda de Maíz Picante
       const t = await pg.locator('.side').innerText(); if (process.env.DEBUG_HUMO) console.log(t.slice(0, 1200));
       ok(/Sugerido por el modelo: 0,8 días de cobertura/.test(t) && /Cálculo real · historia de ejemplo/i.test(t), `${et}: tarjeta de cobertura sugerida`);
       await pg.click('[data-act="f2-usar"]'); if (process.env.DEBUG_HUMO) console.log((await pg.locator('.side').innerText()).slice(0, 1500), '| TOAST', await pg.locator('#toast').innerText());

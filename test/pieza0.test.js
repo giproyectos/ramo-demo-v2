@@ -16,7 +16,7 @@ test('Pieza 0: por defecto todo es manual y el stock de ejemplo no cambia (2.443
   assert.deepEqual(stockResuelto(c, 'picante', W(0)), c.stock.picante.default);
 });
 
-test('Pieza 0: Tostacos Picante 200 g, semana 1, 3 periodos, 21 días y 3 de cobertura → 5.600, 5.600, 5.712 y 2.416', () => {
+test('Pieza 0: Maíz Picante, semana 1, 3 periodos, 21 días y 3 de cobertura → 5.600, 5.600, 5.712 y 2.416', () => {
   const c = conNecesidad(buildExample());
   assert.deepEqual(periodosDeNecesidad(c, 'picante', W(0), 3), [5600, 5600, 5712]);
   assert.deepEqual(stockResuelto(c, 'picante', W(0)).periodos, [5600, 5600, 5712]);

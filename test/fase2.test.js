@@ -27,7 +27,7 @@ test('Estadística: z del 90 %, mediana, percentil y σ robusta a mano', () => {
   assert.ok(Math.abs(sigmaRobusta([-2, -1, 0, 1, 2]) - 1.4826) < 1e-9);
 });
 
-test('A: la sugerencia de Tostacos Picante 200 g es siempre la misma y coincide con el cálculo manual', () => {
+test('A: la sugerencia de Maíz Picante es siempre la misma y coincide con el cálculo manual', () => {
   const a = sugerirCobertura(H.demanda.picante), b = sugerirCobertura(historiaEjemplo().demanda.picante);
   assert.deepEqual(a, b);
   const err = H.demanda.picante.map((x) => x.real - x.pronostico);
@@ -80,7 +80,7 @@ test('B: cumplimiento = 1 deja el motor idéntico; 0,9 baja las horas un 10 %', 
 });
 test('B: un caso que cabe al 95 % pasa a «sin margen» con la esperada; uno que no cabe sigue en rojo; volver a nominal restaura', () => {
   const c = buildExample();
-  // Ponqués con 20 % más de necesidad: el martes usa ~94 % de la capacidad nominal.
+  // Bloques y tortas con 20 % más de necesidad: el martes usa ~94 % de la capacidad nominal.
   const k = Object.fromEntries(Object.entries(c.need.bloque).map(([d, f]) => [d, { ...f, cedi: Math.round(f.cedi * 1.2) }]));
   const c95 = { ...c, need: { ...c.need, bloque: k } };
   const nom = compute(c95), esp = compute(conCapacidadEsperada(c95, { bloques: 0.9 }));
@@ -92,12 +92,12 @@ test('B: un caso que cabe al 95 % pasa a «sin margen» con la esperada; uno que
   assert.deepEqual(compute(c95).rows.bloque, nom.rows.bloque);
 });
 
-test('D: con la historia fija el aviso sale solo para Ponqué Gala Natural x 60 g, jueves, 8 de 12', () => {
+test('D: con la historia fija el aviso sale solo para Torta, jueves, 8 de 12', () => {
   const c = buildExample(), r = compute(c);
   const corre = (pid, dia) => !!r.rows[pid]?.[dia]?.run;
   const av = avisosAjuste(H.ajustes, corre);
   assert.deepEqual(av.map((x) => [x.prod, x.dia, x.sentido, x.veces, x.de]), [['torta', 3, 'baja', 8, 12]]);
-  assert.equal(c.products.find((p) => p.id === 'torta').nombre, 'Ponqué Gala Natural x 60 g');
+  assert.equal(c.products.find((p) => p.id === 'torta').nombre, 'Torta');
 });
 test('D: si el producto no corre ese día en el plan, no aparece', () => {
   assert.deepEqual(avisosAjuste(H.ajustes, () => false), []);

@@ -22,8 +22,8 @@ test('Resumen: con el festivo lista el pendiente de Bloque (2.800) y marca rojo'
   assert.equal(d.sinCubrir.reduce((s, x) => s + x.cantidad, 0), 2800);
   const h = htmlReunion(d);
   assert.match(h, /Hay rojo/);
-  assert.match(h, /<b>Ponqué Ramo Tradicional x 230 g<\/b>.*2\.800/);
-  const fam = d.familias.find((f) => f.familia === 'Ponqués');
+  assert.match(h, /<b>Bloque<\/b>.*2\.800/);
+  const fam = d.familias.find((f) => f.familia === 'Bloques y tortas');
   assert.equal(fam.unmet, 2800);
 });
 

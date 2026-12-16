@@ -32,7 +32,7 @@ const CAUSAS = ['Parada por falla de empaque', 'Aseo profundo', 'Avería de máq
 
 // Doce semanas de «enviado vs ajustado»: [producto, día (0 = lunes), sentido, en cuántas de las 12 semanas]. La suma de apariciones se reparte con semilla fija.
 const PATRONES = [
-  ['torta', 3, 'baja', 8], // Ponqué Gala Natural x 60 g se baja los jueves
+  ['torta', 3, 'baja', 8], // Torta se baja los jueves
   ['natural', 5, 'baja', 5],
   ['bloque', 0, 'sube', 4],
   ['picante', 1, 'sube', 4],

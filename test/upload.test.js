@@ -54,7 +54,7 @@ test('Carga: inventario y órdenes solo reemplazan lo que el archivo trae', () =
   assert.equal(c.inventory.torta, 500);
   assert.equal(c.inventory.ramito, 4000); // no venía: se conserva
   assert.deepEqual(c.orders.picante, cfg.orders.picante); // no venía: se conserva
-  assert.ok(diff.some((d) => /Gala Natural/.test(d)));
+  assert.ok(diff.some((d) => /Torta/.test(d)));
   const r2 = parseUpload({ inventario_y_ordenes: [{ producto: 'picante', tipo: 'orden', fecha: addDays(START, 2), cantidad: 700 }] }, cfg);
   assert.deepEqual(r2.c.orders.picante, [{ date: addDays(START, 2), qty: 700 }]);
   assert.equal(r2.c.inventory.torta, 2000);
@@ -91,7 +91,7 @@ test('Ediciones manuales: una carga que las pisa las lista aparte y quita la mar
     inventario_y_ordenes: [{ producto: 'Ramito', tipo: 'inventario', fecha: START, cantidad: 1 }],
   }, cfg);
   assert.equal(r.pisadas.length, 1);
-  assert.match(r.pisadas[0], /Necesidad de Ponqué Ramo Tradicional x 230 g.*editado a mano \(777\).*5\.000/);
+  assert.match(r.pisadas[0], /Necesidad de Bloque.*editado a mano \(777\).*5\.000/);
   assert.equal(r.c.editados[`need|bloque|${START}|cedi`], undefined);
   assert.equal(r.c.editados['inv|ramito'], 1);
 });
