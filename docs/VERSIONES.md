@@ -5,7 +5,7 @@
 | Anterior (nombres reales de producto) | `1797348779-73d1` | `b10bc03` | `5378a65de490` | — |
 | Fase 2 (piezas A, B y D, capa opcional) | `1797351558-bc91` | `bfd139e` | `ca38d6aeacbf` | `availability()`, última línea: `return closed ? 0 : Math.max(0, h) * (l.cumplimiento ?? 1);` (más un comentario). Con `cumplimiento` ausente o 1 el resultado es idéntico. |
 | Pieza 0 (periodos del stock desde la necesidad) | `1797352236-f6b0` | `8d66953` | `7e8b7c727a21` | Nuevas `periodosDeNecesidad()` y `stockResuelto()`; `stockObjetivo()` ahora llama a `stockResuelto()`; la línea del stock en las alternativas usa `stockObjetivo()`; `describeOp` agrega «(periodos de la necesidad)» al stock con ese origen. Con origen «manual» (el de siempre) el resultado es idéntico. |
-| Ajustes para presentar a Ramo (nombres genéricos, turno del lunes, modo presentación) | (se anota al publicar) | (ver commit) | `7e8b7c727a21` | Ninguna: `engine.js` no cambió |
+| Ajustes para presentar a Ramo (nombres genéricos, turno del lunes, modo presentación) | `1797434932-7e59` | `e536e49` | `7e8b7c727a21` | Ninguna: `engine.js` no cambió |
 
 Cómo se calcula la huella: `sha256sum src/engine.js | cut -c1-12`.
 
