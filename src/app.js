@@ -49,7 +49,11 @@ const S = {
 const PREG_KEY = 'ramo-preguntas';
 const PREG = (() => { try { return JSON.parse(localStorage.getItem(PREG_KEY) || '{}') || {}; } catch { return {}; } })();
 const guardarPreg = () => { try { localStorage.setItem(PREG_KEY, JSON.stringify(PREG)); } catch {} };
-const supuesto = (cod, tipo = 'Supuesto') => `<span class="supuesto" title="Pregunta ${cod} en «Por confirmar con Ramo»">${tipo} · ${cod}</span>`;
+// Modo presentación: por defecto, la demo oculta lo interno (preguntas para Ramo, Salida a SAP, servidor y usuarios, confirmación de plantas).
+// Con «?interno=1» en la dirección todo vuelve; el código sigue intacto.
+const MODO_PRESENTACION = !new URLSearchParams(location.search).has('interno');
+const TABS_INTERNAS = ['plantas', 'preg'];
+const supuesto = (cod, tipo = 'Supuesto') => MODO_PRESENTACION ? `<span class="supuesto">${tipo}</span>` : `<span class="supuesto" title="Pregunta ${cod} en «Por confirmar con Ramo»">${tipo} · ${cod}</span>`;
 // Guarda en este navegador para que recargar la página no pierda el trabajo. Lo que no cabe o no se puede guardar solo avisa.
 function save() {
   if (USO.modo === 'servidor') return programarPush();
@@ -83,7 +87,7 @@ const F2 = { on: false, capacidad: 'nominal', servicio: 90 };
 let _hist = null;
 const HIST = () => (_hist ||= historiaEjemplo());
 const factoresF2 = () => factoresEsperados(HIST().lineas);
-const ETIQUETA_F2 = '<span class="etiqueta-f2">Cálculo real · historia de ejemplo</span>';
+const ETIQUETA_F2 = '<span class="etiqueta-f2">Calculado con el historial de ejemplo de las últimas semanas</span>';
 let res, resNom, cfg;
 function recalc() {
   cfg = draftCfg(); resNom = compute(cfg);
@@ -134,6 +138,7 @@ function pushOp(op) {
 // ---------------- Vista general ----------------
 let animarEntrada = null, animarFin = 0;
 function render() {
+  if (MODO_PRESENTACION && TABS_INTERNAS.includes(S.tab)) S.tab = 'plan';
   recalc();
   const guardado = [...document.querySelectorAll('#app .scroll')].map((e) => [e.scrollLeft, e.scrollTop]), ventana = [window.scrollX, window.scrollY];
   const sm = weekSummary(res, S.week);
@@ -148,11 +153,11 @@ function render() {
       <h1><span class="marca">Ramo</span><span>Capacidad y programación</span></h1>
     </div>
     <button data-act="roll" title="Cierra la semana 1 y abre una nueva al final del horizonte">Abrir semana siguiente ›</button>
-    <button class="f2-switch" role="switch" aria-checked="${F2.on}" data-act="f2" title="Capa opcional: cobertura sugerida, capacidad esperada y aviso de ajustes. Todo se calcula aquí con una historia de ejemplo."><span class="f2-knob"></span>Fase 2: propuesta con IA (simulada)</button>
+    <button class="f2-switch" role="switch" aria-checked="${F2.on}" data-act="f2" title="Cobertura sugerida, capacidad esperada y aviso de ajustes. Se calculan aquí con un historial de ejemplo de las últimas semanas; nada cambia el plan sin pasar antes por el borrador."><span class="f2-knob"></span>Propuestas de la IA · con historial de ejemplo</button>
     ${USO.modo === 'local' ? '<button class="reiniciar" data-act="reset" title="Borra el trabajo guardado en este navegador y vuelve a los datos de ejemplo">Reiniciar demo</button>' : ''}
     ${USO.modo === 'servidor' ? `<span class="meta">${esc(USO.usuario.nombre)} · ${ROLES[USO.usuario.rol]}${USO.usuario.planta ? ' · ' + esc(USO.usuario.planta) : ''}${puedeCap('plan') ? '' : puedeCap('datos') ? ' · solo datos de entrada' : puedeCap('confirmar') ? ' · confirma su planta' : ' · solo lectura'} <button data-act="salir">Salir</button></span>` : ''}
     <div class="tabs">
-      ${[['plan', 'Plan de producción'], ['cap', 'Capacidad y programación'], ['datos', 'Datos de entrada'], ['plantas', 'Confirmación de plantas'], ['conf', 'Configuración'], ['preg', 'Por confirmar con Ramo']].map(([k, l]) => `<button data-tab="${k}" class="${S.tab === k ? 'on' : ''}">${l}</button>`).join('')}
+      ${[['plan', 'Plan de producción'], ['cap', 'Capacidad y programación'], ['datos', 'Datos de entrada'], ['plantas', 'Confirmación de plantas'], ['conf', 'Configuración'], ['preg', 'Por confirmar con Ramo']].filter(([k]) => !(MODO_PRESENTACION && TABS_INTERNAS.includes(k))).map(([k, l]) => `<button data-tab="${k}" class="${S.tab === k ? 'on' : ''}">${l}</button>`).join('')}
 
     </div>
   </div>
@@ -506,7 +511,7 @@ function modalOficial() {
 function modalVersiones() {
   const lista = [...S.oficiales].reverse();
   const opts = (sel) => [...lista.map((o) => `<option value="${o.id}">${etiqueta(o)} · ${esc(o.when)}</option>`), '<option value="trabajo">Plan en trabajo (vigente)</option>'].map((x, i, a) => (i === sel ? x.replace('<option', '<option selected') : x)).join('');
-  openModal(`<h2>Versiones oficiales</h2>${lista.length ? `<table><thead><tr><th>Versión</th><th>Cuándo</th><th>Nota</th><th>Semanas en rojo</th><th>SAP</th></tr></thead><tbody>${lista.map((o) => `<tr><td><b>${etiqueta(o)}</b></td><td>${esc(o.when)}</td><td style="white-space:normal;text-align:left">${esc(o.nota)}</td><td>${o.rojas.length ? o.rojas.map((w) => 'S' + (w + 1)).join(', ') : 'ninguna'}</td><td><button data-sap="${o.id}">Salida a SAP</button> <button data-exp-of="${o.id}">Descargar plan</button></td></tr>`).join('')}</tbody></table>
+  openModal(`<h2>Versiones oficiales</h2>${lista.length ? `<table><thead><tr><th>Versión</th><th>Cuándo</th><th>Nota</th><th>Semanas en rojo</th><th>${MODO_PRESENTACION ? '' : 'SAP'}</th></tr></thead><tbody>${lista.map((o) => `<tr><td><b>${etiqueta(o)}</b></td><td>${esc(o.when)}</td><td style="white-space:normal;text-align:left">${esc(o.nota)}</td><td>${o.rojas.length ? o.rojas.map((w) => 'S' + (w + 1)).join(', ') : 'ninguna'}</td><td>${MODO_PRESENTACION ? '' : `<button data-sap="${o.id}">Salida a SAP</button> `}<button data-exp-of="${o.id}">Descargar plan</button></td></tr>`).join('')}</tbody></table>
     <h3 style="margin-top:14px">Comparar</h3><div style="display:flex;gap:8px;align-items:center"><select id="v-a">${opts(1)}</select><span>contra</span><select id="v-b">${opts(lista.length)}</select><button id="v-go">Comparar</button></div><div id="v-out"></div>` : '<p class="muted">Todavía no hay versiones oficiales. Se crea una al pasar el plan a «Oficial».</p>'}`, null, undefined, true);
   document.querySelectorAll('[data-sap]').forEach((b) => (b.onclick = () => modalSap(b.dataset.sap)));
   document.querySelectorAll('[data-exp-of]').forEach((b) => (b.onclick = () => {
@@ -559,7 +564,7 @@ function altCard() {
       <b>${esc(a.titulo)}</b><div class="small muted">${esc(a.detalle)}</div>
       <div class="small">Después: ${ef(a.despues)}</div>
       ${a.quedan?.length ? `<div class="small"><b>Quedan sin cubrir:</b> ${a.quedan.map((x) => `${esc(x.nombre)} ${N(x.qty)} ${esc(x.unidad)}`).join(', ')}${a.trasladaA?.length ? `. <b>Ojo:</b> traslada el faltante a ${a.trasladaA.map(esc).join(', ')}` : ''}.</div>` : '<div class="small ok">No queda nada sin cubrir.</div>'}
-      <div class="small muted">Costo ${N(a.costo.total)} (${H1(a.costo.extra)} h extra, ${H1(a.costo.sinCubrir)} h sobre la capacidad, ${a.costo.adelantado} días adelantados, ${a.costo.secuencia} cambio${a.costo.secuencia === 1 ? '' : 's'} de secuencia · ${a.ops.length} cambio${a.ops.length === 1 ? '' : 's'}). Pesos supuestos: se editan en Configuración.</div>
+      <div class="small muted">Costo con pesos supuestos: ${N(a.costo.total)} (${H1(a.costo.extra)} h extra, ${H1(a.costo.sinCubrir)} h sobre la capacidad, ${a.costo.adelantado} días adelantados, ${a.costo.secuencia} cambio${a.costo.secuencia === 1 ? '' : 's'} de secuencia · ${a.ops.length} cambio${a.ops.length === 1 ? '' : 's'}). Pesos supuestos: se editan en Configuración.</div>
       <button data-alt-view="${i}">Ver efecto</button> <button data-alt-try="${i}">Cargar como borrador</button></div>`).join('');
   return `<div class="card"><h3>Alternativas</h3>
     <div style="display:flex;gap:6px;margin-bottom:6px"><select data-alt-fam style="flex:1">${fams.map((f) => `<option ${f === fam ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select><button data-act="alt-find">${hit ? 'Recalcular' : 'Buscar alternativas'}</button></div>${body}</div>`;
@@ -1307,7 +1312,7 @@ function arrancar() {
   if (USO.modo === 'servidor') setInterval(sondear, 8000);
 }
 (async function iniciar() {
-  if (await hayServidor()) {
+  if (!MODO_PRESENTACION && await hayServidor()) {
     USO.modo = 'servidor';
     if (hayToken()) {
       const yo = await llamar('GET', 'api/yo');

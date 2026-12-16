@@ -30,7 +30,7 @@ async function recorrido(f2) {
   pg.on('console', (m) => m.type() === 'error' && !m.location().url.endsWith('/api/salud') && errs.push(m.text() + ' ' + (m.location().url || '')));
   const sinNaN = async (donde) => ok(!/\bNaN\b|undefined|Infinity/.test(await pg.locator('#app').innerText()), `${et}: sin NaN en ${donde}`);
   try {
-    await pg.goto(URL0 + '?demo=guion'); await pg.waitForSelector('.banner'); await pg.fill('#f-autor', 'Ana Prueba'); await pg.click('#m-ok');
+    await pg.goto(URL0 + '?interno=1&demo=guion'); await pg.waitForSelector('.banner'); await pg.fill('#f-autor', 'Ana Prueba'); await pg.click('#m-ok');
     if (f2) { await pg.click('[data-act="f2"]'); ok((await pg.locator('[data-act="f2"]').getAttribute('aria-checked')) === 'true', `${et}: el interruptor queda encendido`); }
     else ok((await pg.locator('[data-act="f2"]').getAttribute('aria-checked')) === 'false', `${et}: arranca apagada`);
     // festivo del martes en Bloques y tortas
@@ -64,7 +64,7 @@ async function recorrido(f2) {
     ok(/Objetivo por cobertura: 2\.416/.test((await pg.locator('.side').innerText()).replace(/\s+/g, ' ')), `${et}: objetivo 2.416 tomando los periodos de la necesidad`);
     if (f2) { // pieza A sobre el plan: elegir una celda de Maíz Picante
       const t = await pg.locator('.side').innerText(); if (process.env.DEBUG_HUMO) console.log(t.slice(0, 1200));
-      ok(/Sugerido por el modelo: 0,8 días de cobertura/.test(t) && /Cálculo real · historia de ejemplo/i.test(t), `${et}: tarjeta de cobertura sugerida`);
+      ok(/Sugerido por el modelo: 0,8 días de cobertura/.test(t) && /Calculado con el historial de ejemplo de las últimas semanas/i.test(t), `${et}: tarjeta de cobertura sugerida`);
       await pg.click('[data-act="f2-usar"]'); if (process.env.DEBUG_HUMO) console.log((await pg.locator('.side').innerText()).slice(0, 1500), '| TOAST', await pg.locator('#toast').innerText());
       ok(/Sugerido por el modelo \(historia de ejemplo\)/.test(await pg.locator('.draft, .side').allInnerTexts().then((x) => x.join(' '))), `${et}: «Usar sugerencia» entra al borrador con su nota`);
     }

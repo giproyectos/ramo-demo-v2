@@ -37,7 +37,7 @@ const alt = () => pg.locator('.side .card:has(h3:text-is("Alternativas"))').inne
 
 try {
   // Paso 1 · una semana sana
-  await pg.goto(URL0 + '?demo=guion'); await pg.waitForSelector('.banner'); await pg.fill('#f-autor', 'Ana Prueba'); await pg.click('#m-ok');
+  await pg.goto(URL0 + '?interno=1&demo=guion'); await pg.waitForSelector('.banner'); await pg.fill('#f-autor', 'Ana Prueba'); await pg.click('#m-ok');
   ok((await pg.locator('.banner').innerText()).includes('DATOS DE EJEMPLO'), 'la franja «Datos de ejemplo» está visible');
   ok((await pg.locator('#app').innerText()).includes('S1'), 'S1 se muestra');
   await pg.click('[data-tab="cap"]');
